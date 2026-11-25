@@ -30,6 +30,10 @@ export class Store {
       await atomicWrite(this.path, JSON.stringify(this.data, null, 2));
     }
     if (this.data.version !== 1) throw new Error("Unsupported state version");
+    if (this.data.jobs.some((job) => Object.hasOwn(job, "sandbox"))) {
+      for (const job of this.data.jobs) delete job.sandbox;
+      await atomicWrite(this.path, JSON.stringify(this.data, null, 2));
+    }
     return this;
   }
   read() {

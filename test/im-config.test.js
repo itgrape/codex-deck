@@ -17,6 +17,7 @@ test("all supported IM templates use native Codex and the official channel optio
     assert.equal(project.name, workspace.name);
     assert.equal(project.agent.type, "codex");
     assert.equal(project.agent.options.backend, "app_server");
+    assert.equal(project.agent.options.mode, "yolo");
     assert.equal(project.agent.options.work_dir, workspace.path);
     assert.equal(project.platforms[0].type, channel.id);
     assert.deepEqual(

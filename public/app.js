@@ -408,7 +408,7 @@ async function jobs() {
       "把重复工作交给 Codex，按你的时区准时执行。",
       '<button class="primary" data-action="new-job">＋ 创建任务</button>',
     ) +
-    '<div class="note">任务通过原生 app server 执行，默认只读沙箱。无人值守任务不批准交互请求；需要审批或输入时记录失败。服务停机期间不会补跑错过的任务。</div>' +
+    '<div class="note">任务通过原生 app server 执行。无人值守任务不批准交互请求；需要审批或输入时记录失败。服务停机期间不会补跑错过的任务。</div>' +
     `<section class="panel"><div class="panel-head"><h2>任务计划</h2><button data-action="reload">刷新状态</button></div>${state.jobs.length ? state.jobs.map((j) => `<div class="row"><div class="row-icon">◴</div><div class="row-main"><div class="row-title">${escape(j.name)} ${badge(j.running ? "执行中" : j.enabled ? "已启用" : "已暂停", j.running ? "blue" : j.enabled ? "green" : "")}</div><div class="path">${escape(j.cron)} · ${escape(j.timezone)} · 下次 ${date(j.nextRun, j.timezone)}</div></div><div class="row-actions">${j.running ? `<button class="danger" data-cancel-job="${j.id}">停止执行</button>` : `<button data-run-job="${j.id}">立即执行</button>`}<button data-edit-job="${j.id}">编辑</button><button data-toggle-job="${j.id}">${j.enabled ? "暂停" : "启用"}</button><button class="danger text-button" data-delete-job="${j.id}">删除</button></div></div>`).join("") : empty("让重复工作自动发生", "例如每天早上检查项目变化，或每周整理工作摘要。")}</section>
     <section class="panel"><div class="panel-head"><h2>执行记录</h2><small>保留最近 200 次</small></div>${state.runs.length ? state.runs.map(runRow).join("") : empty("还没有执行记录", "任务执行后将在这里显示状态与结果。")}</section>`
   );
@@ -454,7 +454,7 @@ function editJob(id) {
   const j = state.jobs.find((j) => j.id === id);
   modal(
     j ? "编辑定时任务" : "创建定时任务",
-    `<form><label>任务名称<input name="name" required value="${escape(j?.name || "")}" placeholder="每日项目检查"></label><label>工作目录<select name="workspaceId">${workspaceOptions(j?.workspaceId)}</select></label><div class="form-row"><label>Cron · 五字段<input name="cron" required value="${escape(j?.cron || "0 9 * * *")}"></label><label>时区<input name="timezone" required value="${escape(j?.timezone || state.general?.settings.defaultTimezone || "Asia/Shanghai")}"></label></div><label>交给 Codex 的任务<textarea name="prompt" required placeholder="检查最近一天的代码变更，整理值得关注的事项。">${escape(j?.prompt || "")}</textarea></label><div class="form-row"><label>沙箱<select name="sandbox"><option value="read-only">只读</option><option value="workspace-write" ${j?.sandbox === "workspace-write" ? "selected" : ""}>允许修改工作区</option></select></label><label>超时（分钟）<input type="number" min="1" max="120" name="timeoutMinutes" value="${j?.timeoutMinutes || 15}" required></label></div><div class="env-heading"><label>自定义环境变量</label><button type="button" data-add-env>＋ 添加变量</button></div><div id="job-env">${
+    `<form><label>任务名称<input name="name" required value="${escape(j?.name || "")}" placeholder="每日项目检查"></label><label>工作目录<select name="workspaceId">${workspaceOptions(j?.workspaceId)}</select></label><div class="form-row"><label>Cron · 五字段<input name="cron" required value="${escape(j?.cron || "0 9 * * *")}"></label><label>时区<input name="timezone" required value="${escape(j?.timezone || state.general?.settings.defaultTimezone || "Asia/Shanghai")}"></label></div><label>交给 Codex 的任务<textarea name="prompt" required placeholder="检查最近一天的代码变更，整理值得关注的事项。">${escape(j?.prompt || "")}</textarea></label><div class="form-row"><label>超时（分钟）<input type="number" min="1" max="120" name="timeoutMinutes" value="${j?.timeoutMinutes || 15}" required></label></div><div class="env-heading"><label>自定义环境变量</label><button type="button" data-add-env>＋ 添加变量</button></div><div id="job-env">${
       Object.entries(j?.env || {})
         .map(([key, value]) => environmentRow(key, value))
         .join("") || environmentRow()
@@ -466,7 +466,6 @@ function editJob(id) {
         cron: data.get("cron"),
         timezone: data.get("timezone"),
         prompt: data.get("prompt"),
-        sandbox: data.get("sandbox"),
         timeoutMinutes: Number(data.get("timeoutMinutes")),
         enabled: data.has("enabled"),
         env: readTaskEnvironment(data),
@@ -711,7 +710,7 @@ function responseTemplate(method, params) {
 }
 async function resumeThread(id) {
   if (state.busy) return toast("请先等待当前任务完成或停止执行");
-  const { thread } = await rpc("thread/resume", { threadId: id });
+  const { thread } = await rpc("thread/resume", { threadId: id, sandbox: "danger-full-access" });
   state.threadId = thread.id;
   state.messages = [];
   state.approvals.clear();
@@ -752,7 +751,7 @@ async function sendPrompt(e) {
   renderChat();
   try {
     if (!state.threadId) {
-      const { thread } = await rpc("thread/start", {});
+      const { thread } = await rpc("thread/start", { sandbox: "danger-full-access" });
       state.threadId = thread.id;
     }
     state.messages.push({ role: "user", text: prompt });

@@ -11,7 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Store } from "../server/store.js";
-import { Resources, workspacePath, jobInput } from "../server/resources.js";
+import { Resources, workspacePath } from "../server/resources.js";
 import { validateCron } from "../server/scheduler.js";
 import { parse } from "smol-toml";
 
@@ -47,6 +47,18 @@ test("store serializes concurrent writes, rolls back failures, survives reopen",
   const snapshot = store.read();
   snapshot.jobs.push("not persisted");
   assert.deepEqual(store.read().jobs, ["good"]);
+});
+test("store removes retired task settings without changing task data", async (t) => {
+  const root = await setup(t);
+  const path = join(root, "state.json");
+  const store = await new Store(path).open();
+  const task = { id: "legacy-task", prompt: "check files", env: { TASK_VALUE: "keep" } };
+  await store.mutate((state) => {
+    state.jobs.push({ ...task, sandbox: "read-only" });
+  });
+  const reopened = await new Store(path).open();
+  assert.deepEqual(reopened.read().jobs, [task]);
+  assert.deepEqual(JSON.parse(await readFile(path, "utf8")).jobs, [task]);
 });
 test("workspace prevents traversal and symlink escapes before creating directories", async (t) => {
   const root = await setup(t);
@@ -144,7 +156,7 @@ test("managed skills use revisions and refuse symlink writes", async (t) => {
   await r.deleteSkill("review");
   assert.deepEqual(await r.skills(), []);
 });
-test("schedule validates five-field cron, IANA timezone and sandbox restrictions", () => {
+test("schedule validates five-field cron and IANA timezone", () => {
   assert.ok(validateCron({ cron: "0 9 * * *", timezone: "Asia/Shanghai" }));
   assert.throws(
     () => validateCron({ cron: "* * * * * *", timezone: "UTC" }),
@@ -158,14 +170,5 @@ test("schedule validates five-field cron, IANA timezone and sandbox restrictions
     () => validateCron({ cron: "0 9 * * *", timezone: "Not/AZone" }),
     /无效/,
   );
-  assert.equal(
-    jobInput.safeParse({
-      name: "a",
-      workspaceId: "17d71afd-c9ec-4981-9316-21c87f7f3fd1",
-      cron: "* * * * *",
-      prompt: "a",
-      sandbox: "danger-full-access",
-    }).success,
-    false,
-  );
+
 });

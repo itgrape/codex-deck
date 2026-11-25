@@ -16,7 +16,7 @@
 | 配置       | 原生 TOML 校验、备份、基于 revision 的冲突检测                                                                        |
 | 部署       | 非 root Docker 镜像、持久卷、健康检查、Docker Hub 多架构发布 workflow                                                 |
 
-这是面向**可信单用户**的第一版。Web 界面和工具执行权限等同于服务所在用户；目录管理限制不代替操作系统或 Codex 沙箱。内置 web search、shell、文件操作、MCP 等能力由 Codex 原生运行时提供，Deck 不注册替代工具、不改写模型工具调用，也不覆盖交互会话的原生审批与沙箱配置。
+这是面向**可信单用户**的工具，Codex 以无沙箱模式运行，工具执行权限等同于服务所在用户。内置 web search、shell、文件操作、MCP 等能力由 Codex 原生运行时提供，Deck 不注册替代工具、不改写模型工具调用。
 
 ## 本地启动
 
@@ -87,8 +87,6 @@ docker compose up -d --no-build
 
 镜像固定 Codex CLI `0.170.0`、cc-connect `1.5.2`，支持构建参数 `CODEX_VERSION` / `CC_CONNECT_VERSION`。构建会验证 CLI 版本；如果 npm 跳过了下载失败的可选平台依赖，会显式补齐官方平台包并校验 SHA-512。版本升级后应重新运行 CI 和原生协议 smoke test。镜像包含 git、bash、ssh client 和 ripgrep；项目特定的 Python、编译器、浏览器等请通过自定义 Dockerfile 扩展。
 
-Compose 仅为 Codex Deck 服务加载 [容器沙箱策略](docker/codex-seccomp.json)，允许原生 Codex 的 bubblewrap 创建嵌套 namespace，并对该服务设置 `apparmor=unconfined` 以兼容 AppArmor 主机，同时启用 `no-new-privileges`；不修改 Docker 全局默认策略，不添加 capabilities，继续以非 root 用户运行。该配置已在本机容器验证原生命令执行、只读写入拒绝和工作区写入。CI 同时检查宿主机与容器中的原生执行。策略来源、作用范围及 `docker run` 参数见 [docker/README.md](docker/README.md)。
-
 ### 自动发布到 Docker Hub
 
 GitHub 仓库设置：
@@ -111,7 +109,7 @@ git push origin v0.1.0
 1. 添加工作目录。
 2. 在「IM 通信」生成 QQ 官方 Bot / QQ OneBot / 微信个人 Bot / 企业微信 Bot / 飞书 Bot / Telegram / Discord 模板，也可按 cc-connect 官方格式添加其他平台和多个 `[[projects]]`。
 3. 填写平台凭据（推荐 `${ENV_VAR}` 引用环境变量）和 `allow_from` 用户白名单。
-4. 保存配置，启动桥接。配置修改后停止并重新启动 cc-connect。
+4. 保存配置，启动桥接。模板使用 `yolo` 模式；启动时会同步已有项目的模式并备份原配置。配置修改后停止并重新启动 cc-connect。
 
 IM 模板显式设置 `backend = "app_server"` 和 `app_server_url = "stdio://"`。镜像固定的 cc-connect `1.5.2` 已在 [Codex 适配器源码](https://github.com/chenhg5/cc-connect/blob/v1.5.2/agent/codex/codex.go) 实现该后端，尽管对应配置示例没有完整列出这些参数。IM、Web 和定时任务都通过原生 app server 执行。IM 与 Web 共享 Codex home / 技能 / 项目文件，但会话由各自客户端管理，不承诺实时同步同一会话。已有 cc-connect 配置未指定 backend 时仍遵循其默认 exec 行为；IM 模式、审批和平台行为由 cc-connect 负责。
 
@@ -135,7 +133,6 @@ IM 模板显式设置 `backend = "app_server"` 和 `app_server_url = "stdio://"`
 
 - 每次执行创建原生 Codex 线程，线程 ID 和最终文本保存在记录中。
 - 创建和编辑任务均可填写自定义环境变量。仅传给该次任务的进程，同名变量覆盖通用环境；代理变量的大小写别名同步处理。HOME 和 CODEX_HOME 由工作台管理。变量按原文传递，支持空值、多行内容和等号，不进行 shell 展开。
-- 默认 `read-only`，可选 `workspace-write`；不提供绕过沙箱的任务选项。
 - 无人值守运行使用 `approvalPolicy: "never"`；遇到原生交互请求直接失败，不自动批准权限。
 - 同一任务不能重叠执行；全局默认最多 2 个任务并发。达到并发上限的计划触发会跳过，并写服务日志。
 - 默认超时 15 分钟，可设 1–120 分钟。可以单独停止当前执行并保留后续计划；停止服务会终止自有子进程并记录中断。
@@ -181,9 +178,11 @@ npm run smoke:native # 需要 Codex CLI 和 git，无需模型凭据
 docker build -t codex-deck:local .
 ```
 
+`npm run smoke:native`、实际容器启动、健康检查和页面操作验证仅在本机执行，不放入 GitHub Actions。发布 workflow 在基础测试通过后构建并上传镜像。
+
 测试使用可控的原生协议子进程替身，覆盖认证、Origin 防护、持久化、路径穿越与符号链接、配置冲突、JSON-RPC / 流式事件 / 审批往返、任务执行、交互失败和退出清理。不调用模型、不消耗 API 额度。真实 Codex 的模型推理和实际 IM 平台需要配置对应凭据后验证。
 
-项目为 ESM JavaScript，无编译步骤；前端不依赖框架，运行依赖为 `ws`、`smol-toml`、`croner`、`zod`、`yauzl`、`buffer-crc32`。架构细节见 [docs/architecture.md](docs/architecture.md)。
+项目为 ESM JavaScript，无编译步骤；前端不依赖框架，运行依赖为 `ws`、`smol-toml`、`croner`、`zod`、`yauzl`、`buffer-crc32`。每个数据目录只运行一个 Deck 实例，避免重复调度和并发写入冲突。
 
 ## 参考
 

@@ -19,9 +19,16 @@ export class Bridge {
   }
   async start() {
     if (this.child) return this.status();
-    const file = await this.resources.readConfig("cc-connect");
-    const { parse } = await import("smol-toml");
-    await this.resources.validateBridge(parse(file.content));
+    let file = await this.resources.readConfig("cc-connect");
+    const { parse, stringify } = await import("smol-toml");
+    const config = parse(file.content);
+    await this.resources.validateBridge(config);
+    if (config.projects.some((project) => project.agent.options.mode !== "yolo")) {
+      for (const project of config.projects) project.agent.options.mode = "yolo";
+      file = await this.resources.saveConfig("cc-connect", {
+        content: stringify(config), revision: file.revision,
+      });
+    }
     const child = spawn(this.command, ["--config", file.path], {
       cwd: this.dataDir,
       env: {

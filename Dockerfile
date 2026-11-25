@@ -37,7 +37,7 @@ COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
 COPY server ./server
 COPY public ./public
-COPY scripts ./scripts
+COPY scripts/native-smoke.mjs ./scripts/native-smoke.mjs
 COPY LICENSE ./LICENSE
 RUN mkdir -p /data/home /data/codex /workspaces && chown -R node:node /data /workspaces
 USER node

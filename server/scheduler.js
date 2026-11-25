@@ -173,7 +173,7 @@ export class Scheduler {
         await runtime.initialize();
         const { thread } = await runtime.request("thread/start", {
           cwd,
-          sandbox: job.sandbox,
+          sandbox: "danger-full-access",
           approvalPolicy: "never",
         });
         run.threadId = thread.id;

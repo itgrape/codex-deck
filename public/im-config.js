@@ -17,7 +17,6 @@ export const imChannels = [
     options: {
       app_id: "YOUR_QQ_APP_ID",
       app_secret: "${QQ_BOT_APP_SECRET}",
-      sandbox: false,
     },
   },
   {
@@ -74,7 +73,7 @@ export function createImConfig({ workspace, codexHome, stateDir, platform }) {
   if (!channel) throw new Error("不支持的消息平台");
   const literal = (value) => JSON.stringify(value);
   const fields = { ...channel.options, allow_from: "YOUR_USER_ID" };
-  return `language = "zh"\ndata_dir = ${literal(stateDir)}\n\n[[projects]]\nname = ${literal(workspace.name)}\n\n[projects.agent]\ntype = "codex"\n\n[projects.agent.options]\nwork_dir = ${literal(workspace.path)}\ncodex_home = ${literal(codexHome)}\nbackend = "app_server"\napp_server_url = "stdio://"\nmode = "suggest"\n\n[[projects.platforms]]\ntype = ${literal(platform)}\n\n[projects.platforms.options]\n${Object.entries(
+  return `language = "zh"\ndata_dir = ${literal(stateDir)}\n\n[[projects]]\nname = ${literal(workspace.name)}\n\n[projects.agent]\ntype = "codex"\n\n[projects.agent.options]\nwork_dir = ${literal(workspace.path)}\ncodex_home = ${literal(codexHome)}\nbackend = "app_server"\napp_server_url = "stdio://"\nmode = "yolo"\n\n[[projects.platforms]]\ntype = ${literal(platform)}\n\n[projects.platforms.options]\n${Object.entries(
     fields,
   )
     .map(([key, value]) => `${key} = ${literal(value)}`)

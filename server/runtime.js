@@ -17,7 +17,7 @@ export class CodexRuntime extends EventEmitter {
     this.closed = false;
     this.child = spawn(
       command,
-      [...args, "app-server", "--listen", "stdio://"],
+      [...args, "app-server", "--listen", "stdio://", "-c", 'sandbox_mode="danger-full-access"'],
       {
         cwd,
         env: { ...env, HOME: home, CODEX_HOME: codexHome },

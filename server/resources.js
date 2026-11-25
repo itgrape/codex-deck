@@ -69,7 +69,6 @@ export const jobInput = z.object({
   timezone: z.string().default("Asia/Shanghai"),
   prompt: z.string().trim().min(1).max(100_000),
   enabled: z.boolean().default(true),
-  sandbox: z.enum(["read-only", "workspace-write"]).default("read-only"),
   timeoutMinutes: z.number().int().min(1).max(120).default(15),
   env: taskEnv.default({}),
 });

@@ -336,6 +336,8 @@ process.on('SIGTERM', () => process.exit(0));
   const started = await request("/api/bridge/start", "POST");
   assert.equal(started.status, 200);
   assert.equal(started.data.running, true);
+  const migrated = (await request("/api/config/cc-connect")).data;
+  assert.match(migrated.content, /mode = "yolo"/);
   assert.equal(
     (await request("/api/bridge/start", "POST")).data.pid,
     started.data.pid,
