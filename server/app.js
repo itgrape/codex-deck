@@ -24,7 +24,8 @@ import { Scheduler, validateCron } from "./scheduler.js";
 import { Settings, childEnvironment } from "./settings.js";
 import { importSkillZip, ZIP_LIMIT } from "./skills-zip.js";
 
-const publicRoot = fileURLToPath(new URL("../public/", import.meta.url));
+const publicRoot = fileURLToPath(new URL("../dist/", import.meta.url));
+const contentPolicy = "default-src 'self'; connect-src 'self' ws: wss:; style-src 'self'; script-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
 const equal = (a, b) =>
   typeof a === "string" &&
   typeof b === "string" &&
@@ -189,10 +190,7 @@ export async function createApp(options = {}) {
   const server = http.createServer(async (req, res) => {
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Referrer-Policy", "no-referrer");
-    res.setHeader(
-      "Content-Security-Policy",
-      "default-src 'self'; connect-src 'self' ws: wss:; style-src 'self'; script-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
-    );
+    res.setHeader("Content-Security-Policy", contentPolicy);
     try {
       const url = new URL(req.url, "http://localhost");
       const path = url.pathname;
@@ -384,15 +382,15 @@ export async function createApp(options = {}) {
       }
       if (!["GET", "HEAD"].includes(method))
         throw new HttpError(405, "Method not allowed");
-      const files = {
-        "/": "index.html",
-        "/app.js": "app.js",
-        "/style.css": "style.css",
-        "/logo.svg": "logo.svg",
-        "/im-config.js": "im-config.js",
-      };
-      if (!files[path]) throw new HttpError(404, "Not found");
-      const content = await readFile(join(publicRoot, files[path]));
+      const asset = /^\/assets\/[\w.-]+\.(?:js|css)$/.test(path);
+      const file = path === "/" ? "index.html" : asset || path === "/logo.svg" ? path.slice(1) : "";
+      if (!file) throw new HttpError(404, "Not found");
+      let content = await readFile(join(publicRoot, file));
+      if (file === "index.html") {
+        const nonce = randomBytes(18).toString("base64");
+        res.setHeader("Content-Security-Policy", contentPolicy.replace("style-src 'self'", `style-src 'self' 'nonce-${nonce}'`));
+        content = content.toString("utf8").replace("__DECK_STYLE_NONCE__", nonce);
+      }
       const types = {
         ".html": "text/html",
         ".js": "text/javascript",
@@ -400,8 +398,8 @@ export async function createApp(options = {}) {
         ".svg": "image/svg+xml",
       };
       res.writeHead(200, {
-        "Content-Type": `${types[extname(files[path])]}; charset=utf-8`,
-        "Cache-Control": "no-cache",
+        "Content-Type": `${types[extname(file)]}; charset=utf-8`,
+        "Cache-Control": asset ? "public, max-age=31536000, immutable" : "no-cache",
       });
       res.end(method === "HEAD" ? undefined : content);
     } catch (e) {

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { parse } from "smol-toml";
-import { imChannels, createImConfig } from "../public/im-config.js";
+import { imChannels, createImConfig } from "../frontend/lib/im-config.js";
 test("all supported IM templates use native Codex and the official channel option keys", () => {
   const workspace = { name: 'Project "团队"', path: "/workspaces/project" };
   for (const channel of imChannels) {

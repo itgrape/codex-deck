@@ -13,6 +13,15 @@ RUN set -eu; \
     tar -xzf "$asset"; \
     install -m 0755 "${asset%.tar.gz}" /usr/local/bin/cc-connect
 
+FROM node:22-bookworm-slim AS frontend
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci --ignore-scripts
+COPY index.html vite.config.js ./
+COPY frontend ./frontend
+COPY public ./public
+RUN npm run build
+
 FROM node:22-bookworm-slim
 ARG CODEX_VERSION=0.170.0
 ENV NODE_ENV=production \
@@ -36,7 +45,7 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
 COPY server ./server
-COPY public ./public
+COPY --from=frontend /app/dist ./dist
 COPY scripts/native-smoke.mjs ./scripts/native-smoke.mjs
 COPY LICENSE ./LICENSE
 RUN mkdir -p /data/home /data/codex /workspaces && chown -R node:node /data /workspaces

@@ -1,6 +1,6 @@
 # Codex Deck
 
-一个轻量、自托管的 Codex Web 控制台。在原生 `codex app-server` 外增加工作目录、IM、Skills、MCP、定时任务和配置管理。使用单个 Node.js 服务、静态前端和本地文件存储，无需数据库、Redis 或独立前端构建。
+一个轻量、自托管的 Codex Web 控制台。在原生 `codex app-server` 外增加工作目录、IM、Skills、MCP、定时任务和配置管理。使用单个 Node.js 服务和本地文件存储，前端由 React、Vite 和 shadcn/ui 构建，无需数据库或 Redis。
 
 ## 已实现
 
@@ -20,14 +20,17 @@
 
 ## 本地启动
 
-需要 Node.js 22+、[Codex CLI](https://developers.openai.com/codex/cli/)；IM 功能另需 [cc-connect](https://github.com/chenhg5/cc-connect)。
+需要 Node.js 22.12+、[Codex CLI](https://developers.openai.com/codex/cli/)；IM 功能另需 [cc-connect](https://github.com/chenhg5/cc-connect)。
 
 ```bash
 npm ci
+npm run build
 npm start
 ```
 
 打开 <http://127.0.0.1:3030>，用启动日志里的临时访问令牌登录。生产环境请通过 `DECK_TOKEN` 设置至少 24 字符的固定随机令牌；未设置时每次重启生成新令牌，已有登录失效。令牌仅用于换取 12 小时 HttpOnly / SameSite=Strict 会话 Cookie，不写入浏览器 localStorage。
+
+开发时可用 `npm run dev` 同时启动 Vite 和 Node.js 服务，在 <http://127.0.0.1:5173> 查看热更新页面。Docker 镜像会在构建阶段生成前端资源。
 
 默认数据位于 `.data/`，使用独立的 Codex home，不会自动读取、复制或修改桌面端登录信息：
 
@@ -102,7 +105,7 @@ git tag v0.1.0
 git push origin v0.1.0
 ```
 
-输出 `DOCKERHUB_USERNAME/codex-deck:0.1.0`、`:0.1`、`:latest` 和 SHA 标签。预发布版本不更新 `latest`。同时发布 `linux/amd64` / `linux/arm64`；也可以手动运行 **Publish Docker image**，指定 `edge` 等标签。普通 PR / main push 的 CI 只测试和构建，不上传镜像。镜像构建上下文排除 `.data`、`.env`、`.git`，不会打包登录凭据或本地配置。
+输出 `DOCKERHUB_USERNAME/codex-deck:0.1.0`、`:0.1`、`:latest` 和 SHA 标签。预发布版本不更新 `latest`。同时发布 `linux/amd64` / `linux/arm64`；也可以手动运行 **Publish Docker image**，指定 `edge` 等标签。推送到 `main` 后，CI 的测试和镜像构建检查通过时，会自动发布 `DOCKERHUB_USERNAME/codex-deck:dev`。PR 的 CI 负责测试和镜像构建检查。镜像构建上下文排除 `.data`、`.env`、`.git`，不会打包登录凭据或本地配置。
 
 ## IM 通信
 
@@ -146,7 +149,7 @@ IM 模板显式设置 `backend = "app_server"` 和 `app_server_url = "stdio://"`
 
 会话页提供命令 / 文件审批按钮；其他交互（问题、MCP elicitation、权限请求等）保留原始载荷并支持填写该方法要求的 JSON 响应。原生协议面板可发送额外方法，例如 `model/list`、`account/read`、`skills/list`。默认使用稳定协议面，未启用 `experimentalApi`；未实现所有原生功能的专用交互组件。
 
-页面内切换管理菜单保持连接。刷新页面、关闭浏览器连接、切换工作区或主动重连会停止该连接的 app server 及其正在执行的工具；原生已保存线程可以恢复。需要脱离浏览器持续执行的工作请使用定时任务或 IM。线程列表目前显示当前工作目录最近 50 条记录，前端为纯文本渲染，工具结果与 diffs 以可展开 JSON 展示。
+页面内切换管理菜单保持连接。刷新页面、关闭浏览器连接、切换工作区或主动重连会停止该连接的 app server 及其正在执行的工具；原生已保存线程可以恢复。需要脱离浏览器持续执行的工作请使用定时任务或 IM。会话页支持归档和恢复，普通列表和归档列表分别显示当前工作目录最近更新的 50 条会话。模型回复支持 Markdown 和 GFM 表格，工具结果与 diff 以可展开的 JSON 展示。
 
 工作区是管理分组，不是租户隔离边界。认证用户可以调用包括配置和工具操作在内的所有原生 RPC；这些能力与 Codex 配置可能访问工作区之外的资源。不要向不可信用户分发 Deck 管理令牌。
 
@@ -182,7 +185,7 @@ docker build -t codex-deck:local .
 
 测试使用可控的原生协议子进程替身，覆盖认证、Origin 防护、持久化、路径穿越与符号链接、配置冲突、JSON-RPC / 流式事件 / 审批往返、任务执行、交互失败和退出清理。不调用模型、不消耗 API 额度。真实 Codex 的模型推理和实际 IM 平台需要配置对应凭据后验证。
 
-项目为 ESM JavaScript，无编译步骤；前端不依赖框架，运行依赖为 `ws`、`smol-toml`、`croner`、`zod`、`yauzl`、`buffer-crc32`。每个数据目录只运行一个 Deck 实例，避免重复调度和并发写入冲突。
+服务端使用 ESM JavaScript，前端源代码位于 `frontend/`，生产构建产物由 Node.js 从 `dist/` 提供。每个数据目录只运行一个 Deck 实例，避免重复调度和并发写入冲突。
 
 ## 参考
 
