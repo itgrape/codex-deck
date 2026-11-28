@@ -54,7 +54,7 @@ HOME="$PWD/.data/home" CODEX_HOME="$PWD/.data/codex" codex login --device-auth
 printenv OPENAI_API_KEY | HOME="$PWD/.data/home" CODEX_HOME="$PWD/.data/codex" codex login --with-api-key
 ```
 
-自定义供应商、模型和 `web_search` 等在「配置 → Codex 配置」中按原生格式设置。保存后重新连接会话。请按自身账号可用模型配置，项目不硬编码模型名。
+自定义供应商、模型和 `web_search` 等在侧栏的「Codex 配置」中按原生格式设置。保存后重新连接会话。请按自身账号可用模型配置，项目不硬编码模型名。
 
 ## Docker 部署
 
@@ -123,7 +123,7 @@ IM 模板显式设置 `backend = "app_server"` 和 `app_server_url = "stdio://"`
 
 ## 通用配置
 
-「配置管理」同页展示通用配置与原生 Codex 配置；cc-connect 的配置统一在「IM 通信」管理。通用配置保存到数据目录的 `settings.json`，提供代理模式、HTTP / HTTPS / SOCKS 通用代理、不走代理的地址、默认任务时区和任务并发上限。
+侧栏的「通用配置」提供代理模式、HTTP / HTTPS / SOCKS 通用代理、不走代理的地址、默认任务时区和任务并发上限。设置保存到数据目录的 `settings.json`。
 
 代理模式支持继承服务环境、自定义、禁用。自定义代理会覆盖标准代理环境变量的大小写形式；禁用模式移除这些变量。配置会用于新启动的 Codex 会话、定时任务与 cc-connect 进程；已有会话需要重新连接，已有 IM 进程需要重新启动。具体工具遵循自身对这些环境变量的支持。Docker 内连接宿主机代理请使用容器可访问的地址（Docker Desktop / OrbStack 通常为 `host.docker.internal`）。
 

@@ -190,31 +190,12 @@ nav a.active {
   color: var(--blue);
   font-weight: 600;
 }
-.sidebar-bottom {
-  margin-top: auto;
-  padding: 24px 10px 0;
-  border-top: 1px solid var(--border);
-}
-.runtime-label {
-  font-size: 0.75rem;
-  color: #52627b;
-  display: flex;
-  align-items: center;
-  gap: 7px;
-}
 .dot {
   width: 6px;
   height: 6px;
   display: inline-block;
   background: #25a77b;
   border-radius: 50%;
-}
-.sidebar-bottom p {
-  font-size: 0.75rem;
-  margin: 9px 0 18px;
-}
-.sidebar-bottom button {
-  font-size: 0.75rem;
 }
 .version {
   float: right;
@@ -496,9 +477,14 @@ main {
   margin-bottom: 20px;
   flex-wrap: wrap;
 }
-.toolbar select {
-  min-width: 180px;
-  width: auto;
+.toolbar .select-field {
+  min-width: min(180px, 100%);
+  max-width: 100%;
+  margin-top: 0;
+}
+.toolbar .select-field select {
+  min-height: 40px;
+  padding-block: 8px;
 }
 .toolbar .spacer {
   flex: 1;
@@ -562,6 +548,36 @@ textarea {
   margin-top: 8px;
   color: var(--ink);
   font-size: 0.875rem;
+}
+.select-field {
+  display: block;
+  position: relative;
+  margin-top: 8px;
+}
+.select-field select {
+  appearance: none;
+  margin: 0;
+  padding-inline: 16px 36px;
+  text-overflow: ellipsis;
+}
+.select-field::after {
+  content: "";
+  position: absolute;
+  top: calc(50% - 3px);
+  inset-inline-end: 19px;
+  width: 8px;
+  height: 8px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: translateY(-50%) rotate(45deg);
+  pointer-events: none;
+}
+.select-field select:disabled {
+  color: var(--muted);
+  background: #faf9fc;
+}
+.select-field:has(select:disabled)::after {
+  color: var(--muted);
 }
 textarea {
   line-height: 1.6;
@@ -1423,69 +1439,8 @@ button {
   border-color: #ece7f7;
   color: #91859f;
 }
-.sidebar-bottom {
-  padding: 0 5px;
-  border: 0;
-}
-.runtime-card {
-  border: 1px solid #ebe7f1;
-  border-radius: 9px;
-  padding: 13px 12px;
-  margin-bottom: 18px;
-}
-.runtime-label {
-  font-size: 0.75rem;
-  color: #888391;
-}
-.runtime-label::before {
-  content: "";
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  display: inline-block;
-  background: #aaa4b4;
-  margin-right: 5px;
-}
-.runtime-label.online::before {
-  background: #41a276;
-}
-.runtime-card small {
-  display: block;
-  margin-top: 8px;
-  color: #b1a9bc;
-  font-size: 0.65rem;
-}
-.settings-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
-  gap: 24px;
-  align-items: start;
-}
-.settings-layout .note {
+#general-form .note {
   margin-bottom: 0;
-}
-.settings-native {
-  min-width: 0;
-}
-.section-caption {
-  padding: 3px 0 14px;
-}
-.section-caption h2 {
-  font-size: 1.1rem;
-}
-.section-caption p {
-  font-size: 0.8rem;
-  margin: 8px 0 0;
-}
-.settings-native .editor {
-  min-height: 560px;
-}
-.settings-native .editor-actions .path {
-  width: 100%;
-  margin-bottom: 8px;
-}
-.settings-native .editor-actions {
-  flex-wrap: wrap;
 }
 .channel-grid {
   display: grid;
@@ -1589,12 +1544,6 @@ button {
     grid-template-columns: minmax(0, 1fr) 260px;
     gap: 20px;
   }
-  .settings-layout {
-    grid-template-columns: 1fr;
-  }
-  .settings-native .editor {
-    min-height: 350px;
-  }
   .channel-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -1652,9 +1601,6 @@ button {
   .stat {
     padding: 15px;
     min-height: 145px;
-  }
-  .settings-layout {
-    gap: 25px;
   }
   .env-row {
     grid-template-columns: minmax(80px, 0.8fr) minmax(100px, 1.2fr) 24px;

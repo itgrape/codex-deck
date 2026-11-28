@@ -21,7 +21,8 @@ const labels = {
   skills: "Skills",
   mcp: "MCP 服务",
   jobs: "定时任务",
-  config: "配置管理",
+  config: "通用配置",
+  "codex-config": "Codex 配置",
 };
 const state = {
   page: "overview",
@@ -29,12 +30,14 @@ const state = {
   status: {},
   jobs: [],
   skills: [],
-  config: null,
+  configFiles: {},
   ws: null,
   requests: new Map(),
   sequence: 0,
   ready: false,
   workspaceId: "",
+  models: null,
+  model: "",
   threads: [],
   threadId: "",
   turnId: "",
@@ -200,6 +203,7 @@ async function navigate() {
     mcp,
     jobs,
     config,
+    "codex-config": codexConfig,
     im,
     chat,
   }[state.page]();
@@ -245,7 +249,7 @@ async function overview() {
             .map((w) => workspaceCard(w))
             .join("")}</div>`
         : `<div class="panel">${empty("从你的第一个项目开始", "登记已有目录，或为下一个想法创建新的空间。", '<button data-action="new-workspace">添加工作目录</button>')}</div>`
-    }</section><section class="panel"><div class="panel-head"><h2>最近执行</h2><a href="#jobs"><small>全部任务</small></a></div>${runs.length ? runs.slice(0, 4).map(runRow).join("") : empty("还没有任务记录", "把重复工作交给定时任务，执行结果会保存在这里。")}</section></div><aside><section class="panel"><div class="panel-head"><h2>快速配置</h2><span class="subtle-icon">✧</span></div><div class="quick-links"><a href="#skills"><span class="quick-icon">✳</span><span><strong>扩展你的能力</strong><small>上传技能包，定义你的工作方法</small></span></a><a href="#im"><span class="quick-icon mint">↔</span><span><strong>让消息触达你</strong><small>连接 QQ、微信、飞书等渠道</small></span></a><a href="#jobs"><span class="quick-icon peach">◴</span><span><strong>把重复交给自动化</strong><small>创建你的下一个定时任务</small></span></a></div></section><section class="panel"><div class="panel-head"><h2>运行环境</h2></div><div class="environment-summary"><div><span>Codex 连接</span>${badge(state.status.connections ? "已连接" : "未连接", state.status.connections ? "green" : "")}</div><div><span>IM 桥接</span>${badge(state.status.bridge.running ? "运行中" : "未启动", state.status.bridge.running ? "green" : "")}</div><div><span>工作台版本</span><code>v${escape(state.status.version)}</code></div><a href="#config">管理运行配置</a></div></section></aside></div>`
+    }</section><section class="panel"><div class="panel-head"><h2>最近执行</h2><a href="#jobs"><small>全部任务</small></a></div>${runs.length ? runs.slice(0, 4).map(runRow).join("") : empty("还没有任务记录", "把重复工作交给定时任务，执行结果会保存在这里。")}</section></div><aside><section class="panel"><div class="panel-head"><h2>快速配置</h2><span class="subtle-icon">✧</span></div><div class="quick-links"><a href="#skills"><span class="quick-icon">✳</span><span><strong>扩展你的能力</strong><small>上传技能包，定义你的工作方法</small></span></a><a href="#im"><span class="quick-icon mint">↔</span><span><strong>让消息触达你</strong><small>连接 QQ、微信、飞书等渠道</small></span></a><a href="#jobs"><span class="quick-icon peach">◴</span><span><strong>把重复交给自动化</strong><small>创建你的下一个定时任务</small></span></a></div></section><section class="panel"><div class="panel-head"><h2>运行环境</h2></div><div class="environment-summary"><div><span>Codex 连接</span>${badge(state.status.connections ? "已连接" : "未连接", state.status.connections ? "green" : "")}</div><div><span>IM 桥接</span>${badge(state.status.bridge.running ? "运行中" : "未启动", state.status.bridge.running ? "green" : "")}</div><div><span>工作台版本</span><code>v${escape(state.status.version)}</code></div><a href="#config">通用配置</a></div></section></aside></div>`
   );
 }
 function workspaceCard(workspace, removable = false) {
@@ -335,27 +339,37 @@ async function mcp() {
   );
 }
 async function config() {
-  [state.config, state.general] = await Promise.all([
-    api("/config/codex"),
-    api("/config/general"),
-  ]);
+  state.general = await api("/config/general");
   return (
-    heading("配置管理", "通用运行设置和原生 Codex 配置，在这里集中管理。") +
-    `<div class="settings-layout"><div>${generalEditor(state.general.settings)}</div><aside class="settings-native"><div class="section-caption"><h2>Codex 配置</h2><p>模型、供应商、MCP 与原生工具策略。保存后重新连接会话以加载。</p></div>${configEditor(state.config, "原生配置 · config.toml")}</aside></div>`
+    heading("通用配置", "设置网络代理、默认任务时区和任务并发上限。") +
+    generalEditor(state.general.settings)
+  );
+}
+async function codexConfig() {
+  const file = await api("/config/codex");
+  state.configFiles.codex = file;
+  return (
+    heading(
+      "Codex 配置",
+      "设置模型、供应商、MCP 和原生工具策略。保存后重新连接会话以加载。",
+    ) + configEditor(file, "原生配置 · config.toml")
   );
 }
 function generalEditor(settings) {
-  return `<form id="general-form"><section class="panel"><div class="panel-head"><h2>网络代理</h2></div><div class="panel-body"><label>代理模式<select name="proxyMode"><option value="inherit" ${settings.proxyMode === "inherit" ? "selected" : ""}>继承服务环境</option><option value="custom" ${settings.proxyMode === "custom" ? "selected" : ""}>使用自定义代理</option><option value="disabled" ${settings.proxyMode === "disabled" ? "selected" : ""}>禁用代理</option></select></label><div id="proxy-fields"><div class="form-row"><label>HTTP 代理<input name="httpProxy" autocomplete="off" value="${escape(settings.httpProxy)}" placeholder="http://127.0.0.1:7890"></label><label>HTTPS 代理<input name="httpsProxy" autocomplete="off" value="${escape(settings.httpsProxy)}" placeholder="http://127.0.0.1:7890"></label></div><label>通用代理<input name="allProxy" autocomplete="off" value="${escape(settings.allProxy)}" placeholder="socks5://127.0.0.1:7891"></label><label>不经过代理的地址<input name="noProxy" value="${escape(settings.noProxy)}" placeholder="localhost,127.0.0.1,::1"></label><p class="form-help">用逗号分隔主机名、域名或地址。Docker 内访问宿主机代理可使用 host.docker.internal。</p></div><p class="note">设置通过标准代理环境变量传给 Codex、cc-connect 及其启动的工具。保存后，新会话和新任务使用新配置；正在运行的会话需重新连接，IM 桥接需重新启动。</p></div></section><section class="panel"><div class="panel-head"><h2>任务默认设置</h2></div><div class="panel-body"><div class="form-row"><label>默认时区<input name="defaultTimezone" required value="${escape(settings.defaultTimezone)}" placeholder="Asia/Shanghai"></label><label>任务最大并发<input name="jobConcurrency" required type="number" min="1" max="16" value="${settings.jobConcurrency}"></label></div><p class="form-help">默认时区用于新建任务。降低并发不会中断已经运行的任务。</p></div></section><div class="editor-actions"><button type="button" data-action="reload">重新加载</button><button type="submit" class="primary">保存通用配置</button></div></form>`;
+  return `<form id="general-form"><section class="panel"><div class="panel-head"><h2>网络代理</h2></div><div class="panel-body"><label>代理模式<span class="select-field"><select name="proxyMode"><option value="inherit" ${settings.proxyMode === "inherit" ? "selected" : ""}>继承服务环境</option><option value="custom" ${settings.proxyMode === "custom" ? "selected" : ""}>使用自定义代理</option><option value="disabled" ${settings.proxyMode === "disabled" ? "selected" : ""}>禁用代理</option></select></span></label><div id="proxy-fields"><div class="form-row"><label>HTTP 代理<input name="httpProxy" autocomplete="off" value="${escape(settings.httpProxy)}" placeholder="http://127.0.0.1:7890"></label><label>HTTPS 代理<input name="httpsProxy" autocomplete="off" value="${escape(settings.httpsProxy)}" placeholder="http://127.0.0.1:7890"></label></div><label>通用代理<input name="allProxy" autocomplete="off" value="${escape(settings.allProxy)}" placeholder="socks5://127.0.0.1:7891"></label><label>不经过代理的地址<input name="noProxy" value="${escape(settings.noProxy)}" placeholder="localhost,127.0.0.1,::1"></label><p class="form-help">用逗号分隔主机名、域名或地址。Docker 内访问宿主机代理可使用 host.docker.internal。</p></div><p class="note">设置通过标准代理环境变量传给 Codex、cc-connect 及其启动的工具。保存后，新会话和新任务使用新配置；正在运行的会话需重新连接，IM 桥接需重新启动。</p></div></section><section class="panel"><div class="panel-head"><h2>任务默认设置</h2></div><div class="panel-body"><div class="form-row"><label>默认时区<input name="defaultTimezone" required value="${escape(settings.defaultTimezone)}" placeholder="Asia/Shanghai"></label><label>任务最大并发<input name="jobConcurrency" required type="number" min="1" max="16" value="${settings.jobConcurrency}"></label></div><p class="form-help">默认时区用于新建任务。降低并发不会中断已经运行的任务。</p></div></section><div class="editor-actions"><button type="button" data-action="reload">重新加载</button><button type="submit" class="primary">保存通用配置</button></div></form>`;
 }
 function configEditor(file, title = "config.toml") {
   return `<section class="panel"><div class="panel-head"><h2>${escape(title)}</h2>${badge("TOML", "blue")}</div><div class="editor-wrap"><textarea aria-label="配置内容" id="config-editor" class="editor" spellcheck="false">${escape(file.content)}</textarea><div class="editor-actions"><span class="path">${escape(file.path)}</span><button data-action="reload">重新加载</button><button class="primary" data-action="save-config">保存配置</button></div></div></section>`;
 }
 async function im() {
-  [state.bridge, state.config, state.workspaces] = await Promise.all([
+  const [bridge, file, workspaces] = await Promise.all([
     api("/bridge"),
     api("/config/cc-connect"),
     api("/workspaces"),
   ]);
+  state.bridge = bridge;
+  state.configFiles["cc-connect"] = file;
+  state.workspaces = workspaces;
   return (
     heading(
       "IM 通信",
@@ -364,7 +378,7 @@ async function im() {
     ) +
     `<div class="stats"><div class="stat"><span class="stat-label">桥接状态</span><span class="stat-number">${state.bridge.running ? "运行中" : "未启动"}</span><span class="stat-meta">${state.bridge.enabled ? "已启用随服务启动" : "手动启动后自动持久化"}</span></div><div class="stat"><span class="stat-label">集成方式</span><span class="stat-number">原生 CLI</span><span class="stat-meta">原生 app server，共享配置与技能</span></div></div>
     ${state.bridge.lastError ? `<div class="note">${escape(state.bridge.lastError)}</div>` : ""}<div class="note">填写平台凭据与 allow_from 用户白名单后启动。IM 会话由 cc-connect 独立管理。模板默认使用原生 app_server 后端；审批与平台交互由 cc-connect 处理。</div>
-    <section class="channel-grid">${imChannels.map((channel) => `<button class="channel-card" data-channel="${channel.id}"><span class="channel-icon ${channel.id}">${channel.icon}</span><span><strong>${channel.name}</strong><small>${escape(channel.description)}</small></span><span class="channel-add" aria-hidden="true">+</span></button>`).join("")}</section><div class="toolbar"><button data-action="im-template">生成渠道配置</button><span class="spacer"></span><a href="https://github.com/chenhg5/cc-connect" target="_blank" rel="noreferrer"><small>cc-connect 配置文档</small></a></div>${configEditor(state.config)}
+    <section class="channel-grid">${imChannels.map((channel) => `<button class="channel-card" data-channel="${channel.id}"><span class="channel-icon ${channel.id}">${channel.icon}</span><span><strong>${channel.name}</strong><small>${escape(channel.description)}</small></span><span class="channel-add" aria-hidden="true">+</span></button>`).join("")}</section><div class="toolbar"><button data-action="im-template">生成渠道配置</button><span class="spacer"></span><a href="https://github.com/chenhg5/cc-connect" target="_blank" rel="noreferrer"><small>cc-connect 配置文档</small></a></div>${configEditor(file)}
     <section class="panel"><div class="panel-head"><h2>进程日志</h2><button data-action="reload">刷新</button></div><div class="panel-body"><pre>${escape(state.bridge.logs.map((l) => `${date(l.time)} ${l.message}`).join("\n") || "桥接启动后在这里显示日志。")}</pre></div></section>`
   );
 }
@@ -372,7 +386,7 @@ function imTemplate(selected = "feishu") {
   if (!state.workspaces.length) return toast("请先添加工作目录");
   modal(
     "添加消息渠道",
-    `<form><label>工作目录<select name="workspaceId">${workspaceOptions()}</select></label><label>消息平台<select name="platform" id="im-platform">${imChannels.map((channel) => `<option value="${channel.id}" ${channel.id === selected ? "selected" : ""}>${channel.name}</option>`).join("")}</select></label><p class="form-help" id="im-channel-help">${escape(imChannels.find((c) => c.id === selected)?.description || "")}</p><p class="note">生成结果将替换编辑器草稿，保存后写入配置文件。填写对应平台凭据与用户白名单后再启动桥接。</p>${actions("生成配置")}</form>`,
+    `<form><label>工作目录<span class="select-field"><select name="workspaceId">${workspaceOptions()}</select></span></label><label>消息平台<span class="select-field"><select name="platform" id="im-platform">${imChannels.map((channel) => `<option value="${channel.id}" ${channel.id === selected ? "selected" : ""}>${channel.name}</option>`).join("")}</select></span></label><p class="form-help" id="im-channel-help">${escape(imChannels.find((c) => c.id === selected)?.description || "")}</p><p class="note">生成结果将替换编辑器草稿，保存后写入配置文件。填写对应平台凭据与用户白名单后再启动桥接。</p>${actions("生成配置")}</form>`,
     async (data) => {
       const workspace = state.workspaces.find(
         (w) => w.id === data.get("workspaceId"),
@@ -380,7 +394,7 @@ function imTemplate(selected = "feishu") {
       $("#config-editor").value = createImConfig({
         workspace,
         codexHome: state.status.codexHome,
-        stateDir: state.config.path.replace(/\/config.toml$/, "/state"),
+        stateDir: state.configFiles["cc-connect"].path.replace(/\/config.toml$/, "/state"),
         platform: data.get("platform"),
       });
     },
@@ -454,7 +468,7 @@ function editJob(id) {
   const j = state.jobs.find((j) => j.id === id);
   modal(
     j ? "编辑定时任务" : "创建定时任务",
-    `<form><label>任务名称<input name="name" required value="${escape(j?.name || "")}" placeholder="每日项目检查"></label><label>工作目录<select name="workspaceId">${workspaceOptions(j?.workspaceId)}</select></label><div class="form-row"><label>Cron · 五字段<input name="cron" required value="${escape(j?.cron || "0 9 * * *")}"></label><label>时区<input name="timezone" required value="${escape(j?.timezone || state.general?.settings.defaultTimezone || "Asia/Shanghai")}"></label></div><label>交给 Codex 的任务<textarea name="prompt" required placeholder="检查最近一天的代码变更，整理值得关注的事项。">${escape(j?.prompt || "")}</textarea></label><div class="form-row"><label>超时（分钟）<input type="number" min="1" max="120" name="timeoutMinutes" value="${j?.timeoutMinutes || 15}" required></label></div><div class="env-heading"><label>自定义环境变量</label><button type="button" data-add-env>＋ 添加变量</button></div><div id="job-env">${
+    `<form><label>任务名称<input name="name" required value="${escape(j?.name || "")}" placeholder="每日项目检查"></label><label>工作目录<span class="select-field"><select name="workspaceId">${workspaceOptions(j?.workspaceId)}</select></span></label><div class="form-row"><label>Cron · 五字段<input name="cron" required value="${escape(j?.cron || "0 9 * * *")}"></label><label>时区<input name="timezone" required value="${escape(j?.timezone || state.general?.settings.defaultTimezone || "Asia/Shanghai")}"></label></div><label>交给 Codex 的任务<textarea name="prompt" required placeholder="检查最近一天的代码变更，整理值得关注的事项。">${escape(j?.prompt || "")}</textarea></label><div class="form-row"><label>超时（分钟）<input type="number" min="1" max="120" name="timeoutMinutes" value="${j?.timeoutMinutes || 15}" required></label></div><div class="env-heading"><label>自定义环境变量</label><button type="button" data-add-env>＋ 添加变量</button></div><div id="job-env">${
       Object.entries(j?.env || {})
         .map(([key, value]) => environmentRow(key, value))
         .join("") || environmentRow()
@@ -478,16 +492,14 @@ function editJob(id) {
 function connectionStatus() {
   $("#connection").className = `badge ${state.ready ? "green" : ""}`;
   $("#connection").textContent = state.ready ? "Codex 已连接" : "未连接会话";
-  $("#native-state").textContent = state.ready
-    ? "App Server 已连接"
-    : "App Server 未连接";
-  $("#native-state").classList.toggle("online", state.ready);
 }
 function disconnect() {
   const ws = state.ws;
   state.ws = null;
   ws?.close();
   state.ready = false;
+  state.models = null;
+  state.model = "";
   state.busy = false;
   state.turnId = "";
   state.approvals.clear();
@@ -497,6 +509,7 @@ function disconnect() {
   }
   state.requests.clear();
   connectionStatus();
+  renderModelOptions();
 }
 function rpc(method, params = {}) {
   if (!state.ready) return Promise.reject(new Error("请先连接 Codex"));
@@ -529,7 +542,7 @@ async function connect() {
     }
   };
   ws.onerror = () => toast("无法连接 Codex，请检查原生 CLI 是否已安装");
-  ws.onmessage = async (event) => {
+  ws.onmessage = (event) => {
     if (state.ws !== ws) return;
     let message;
     try {
@@ -550,11 +563,16 @@ async function connect() {
       state.ready = true;
       connectionStatus();
       toast("已连接原生 Codex app server");
-      try {
-        await refreshThreads();
-      } catch (e) {
-        toast(e.message);
-      }
+      renderModelOptions();
+      refreshModels(ws).catch((e) => {
+        if (state.ws !== ws) return;
+        state.models = new Map();
+        renderModelOptions();
+        toast(`模型列表加载失败：${e.message}`);
+      });
+      refreshThreads().catch((e) => {
+        if (state.ws === ws) toast(e.message);
+      });
     } else if (message.method === "deck/error") toast(p.message);
     else if (message.method && message.id !== undefined)
       state.approvals.set(message.id, message);
@@ -611,6 +629,34 @@ async function connect() {
   };
   renderChat();
 }
+async function refreshModels(ws) {
+  const models = new Map();
+  let cursor;
+  do {
+    const result = await rpc("model/list", { cursor });
+    if (state.ws !== ws) return;
+    for (const { model, displayName, hidden } of result.data || []) {
+      if (model && !hidden) models.set(model, displayName || model);
+    }
+    cursor = result.nextCursor;
+  } while (cursor);
+  state.models = models;
+  renderModelOptions();
+}
+function renderModelOptions() {
+  const select = $("#chat-model");
+  if (!select) return;
+  let placeholder = "沿用会话设置";
+  if (!state.ready) placeholder = "连接后选择模型";
+  else if (!state.models) placeholder = "正在加载模型…";
+  else if (!state.models.size) placeholder = "暂无可选模型";
+  select.replaceChildren(new Option(placeholder, ""));
+  for (const [model, name] of state.models || []) {
+    select.add(new Option(name, model));
+  }
+  select.value = state.model;
+  select.disabled = !state.models?.size || state.busy;
+}
 async function refreshThreads() {
   const w = state.workspaces.find((w) => w.id === state.workspaceId);
   const result = await rpc("thread/list", {
@@ -632,7 +678,13 @@ async function chat() {
   }
   return (
     heading("Codex 会话", "在你的工作目录中思考、构建与执行。") +
-    `<div class="toolbar"><select id="chat-workspace" aria-label="选择工作目录">${workspaceOptions(state.workspaceId)}</select><button data-action="connect">${state.ready ? "重新连接" : "连接 Codex"}</button><span class="spacer"></span><button data-action="new-thread">＋ 新会话</button></div>
+    `<div class="toolbar">
+      <span class="select-field"><select id="chat-workspace" aria-label="选择工作目录">${workspaceOptions(state.workspaceId)}</select></span>
+      <button data-action="connect">${state.ready ? "重新连接" : "连接 Codex"}</button>
+      <span class="select-field"><select id="chat-model" aria-label="选择模型" disabled></select></span>
+      <span class="spacer"></span>
+      <button data-action="new-thread">＋ 新会话</button>
+    </div>
     <div class="chat-layout"><aside class="panel chat-history"><div class="panel-head"><h2>会话</h2><button class="text-button" data-action="refresh-threads">刷新</button></div><div id="thread-list"></div></aside><section class="panel chat-panel"><div id="messages" class="messages" aria-live="polite"></div><form id="chat-form" class="chat-form"><textarea id="prompt" aria-label="发送给 Codex 的消息" placeholder="描述你想完成的工作…" required></textarea><div class="editor-actions"><span class="chat-meta">Enter 换行 · Ctrl / ⌘ + Enter 发送</span><button type="button" data-action="interrupt" id="interrupt">停止</button><button class="primary" id="send-message" type="submit">发送消息</button></div></form></section></div>
     <details class="raw-rpc"><summary>原生协议 · 请求与事件</summary><div class="note">可调用稳定版原生 JSON-RPC 方法。握手由 Deck 完成，浏览器端使用数字 request id。工具事件在这里原样展示。</div><form id="rpc-form"><label>JSON-RPC 请求<textarea id="rpc-input" class="editor" spellcheck="false">${escape(JSON.stringify({ method: "model/list", params: {} }, null, 2))}</textarea></label><button type="submit">发送请求</button></form><pre id="rpc-result" class="run-result"></pre><details><summary>最近 150 条事件</summary><pre id="rpc-events" class="run-result"></pre></details></details>`
   );
@@ -675,6 +727,7 @@ function renderChat() {
       : "");
   if (bottom) messages.scrollTop = messages.scrollHeight;
   $("#send-message").disabled = !state.ready || state.busy;
+  $("#chat-model").disabled = !state.models?.size || state.busy;
   $("#interrupt").disabled = !state.busy;
   $('[data-action="connect"]').textContent = state.ready
     ? "重新连接"
@@ -747,11 +800,13 @@ async function sendPrompt(e) {
   const prompt = input.value.trim();
   if (!prompt || state.busy) return;
   if (!state.ready) return toast("请先连接 Codex");
+  const { ws, model } = state;
   state.busy = true;
   renderChat();
   try {
     if (!state.threadId) {
       const { thread } = await rpc("thread/start", { sandbox: "danger-full-access" });
+      if (state.ws !== ws) return;
       state.threadId = thread.id;
     }
     state.messages.push({ role: "user", text: prompt });
@@ -760,9 +815,12 @@ async function sendPrompt(e) {
     const { turn } = await rpc("turn/start", {
       threadId: state.threadId,
       input: [{ type: "text", text: prompt }],
+      model: model || undefined,
     });
+    if (state.ws !== ws) return;
     state.turnId = turn.id;
   } catch (e) {
+    if (state.ws !== ws) return;
     state.busy = false;
     toast(e.message);
   }
@@ -807,7 +865,11 @@ function bindPage() {
   }
 
   if (state.page === "chat") {
+    renderModelOptions();
     renderChat();
+    $("#chat-model").onchange = (e) => {
+      state.model = e.target.value;
+    };
     $("#chat-workspace").onchange = (e) => {
       if (state.busy && !confirm("切换目录会断开当前执行，确定继续？")) {
         e.target.value = state.workspaceId;
@@ -864,11 +926,15 @@ $("#content").addEventListener("click", async (event) => {
       if (a === "reload") return await navigate();
       if (a === "save-config") {
         const kind = state.page === "im" ? "cc-connect" : "codex";
-        state.config = await api(`/config/${kind}`, "PUT", {
+        state.configFiles[kind] = await api(`/config/${kind}`, "PUT", {
           content: $("#config-editor").value,
-          revision: state.config.revision,
+          revision: state.configFiles[kind].revision,
         });
-        toast("配置已保存，新连接或重启桥接后生效");
+        toast(
+          kind === "codex"
+            ? "配置已保存，重新连接会话后生效"
+            : "配置已保存，重启桥接后生效",
+        );
         return;
       }
       if (a === "save-mcp") {
