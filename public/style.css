@@ -737,10 +737,21 @@ summary {
 .chat-history .panel-head {
   padding: 17px;
 }
-.thread-button {
-  width: 100%;
-  border: 0;
+.chat-history [aria-pressed="true"] {
+  color: var(--blue);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.thread-row {
+  display: flex;
+  align-items: center;
   border-bottom: 1px solid #eef1f6;
+}
+.thread-button {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
   border-radius: 0;
   text-align: left;
   padding: 15px;
@@ -749,9 +760,17 @@ summary {
   overflow: hidden;
   font-size: 0.8rem;
 }
-.thread-button.active {
+.thread-row.active {
   background: #edf2ff;
+}
+.thread-row.active .thread-button {
   color: var(--blue);
+}
+.thread-archive {
+  flex: none;
+  margin-right: 7px;
+  padding: 7px 8px;
+  font-size: 0.75rem;
 }
 .chat-panel {
   display: flex;

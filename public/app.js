@@ -39,6 +39,8 @@ const state = {
   models: null,
   model: "",
   threads: [],
+  showArchived: false,
+  threadActionPending: false,
   threadId: "",
   turnId: "",
   messages: [],
@@ -47,7 +49,8 @@ const state = {
   busy: false,
 };
 let toastTimer,
-  pageSequence = 0;
+  pageSequence = 0,
+  threadListSequence = 0;
 async function api(path, method = "GET", value) {
   const binary = value instanceof Blob;
   const response = await fetch(`/api${path}`, {
@@ -500,6 +503,9 @@ function disconnect() {
   state.ready = false;
   state.models = null;
   state.model = "";
+  state.threads = [];
+  state.showArchived = false;
+  state.threadActionPending = false;
   state.busy = false;
   state.turnId = "";
   state.approvals.clear();
@@ -528,7 +534,6 @@ async function connect() {
   disconnect();
   state.threadId = "";
   state.messages = [];
-  state.threads = [];
   state.events = [];
   const ws = new WebSocket(
     `${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}/rpc?workspace=${encodeURIComponent(state.workspaceId)}`,
@@ -578,7 +583,13 @@ async function connect() {
       state.approvals.set(message.id, message);
     else if (message.method === "serverRequest/resolved")
       state.approvals.delete(p.requestId);
-    else if (message.method === "item/agentMessage/delta") {
+    else if (
+      message.method === "thread/archived" || message.method === "thread/unarchived"
+    ) {
+      if (message.method === "thread/archived" && p.threadId === state.threadId)
+        clearConversation();
+      if (!state.threadActionPending) refreshThreads().catch(() => {});
+    } else if (message.method === "item/agentMessage/delta") {
       let item = state.messages.find((m) => m.id === p.itemId);
       if (!item) {
         item = { id: p.itemId, role: "assistant", text: "" };
@@ -658,14 +669,24 @@ function renderModelOptions() {
   select.disabled = !state.models?.size || state.busy;
 }
 async function refreshThreads() {
+  const ws = state.ws;
+  const sequence = ++threadListSequence;
   const w = state.workspaces.find((w) => w.id === state.workspaceId);
   const result = await rpc("thread/list", {
     cwd: w.path,
     limit: 50,
     sortKey: "updated_at",
+    archived: state.showArchived,
   });
+  if (state.ws !== ws || threadListSequence !== sequence) return;
   state.threads = result.data || [];
   renderThreadList();
+}
+async function showThreadList(archived) {
+  state.showArchived = archived;
+  state.threads = [];
+  renderThreadList();
+  await refreshThreads();
 }
 async function chat() {
   state.workspaces = await api("/workspaces");
@@ -673,7 +694,6 @@ async function chat() {
     disconnect();
     state.threadId = "";
     state.messages = [];
-    state.threads = [];
     state.workspaceId = state.workspaces[0]?.id || "";
   }
   return (
@@ -685,20 +705,43 @@ async function chat() {
       <span class="spacer"></span>
       <button data-action="new-thread">＋ 新会话</button>
     </div>
-    <div class="chat-layout"><aside class="panel chat-history"><div class="panel-head"><h2>会话</h2><button class="text-button" data-action="refresh-threads">刷新</button></div><div id="thread-list"></div></aside><section class="panel chat-panel"><div id="messages" class="messages" aria-live="polite"></div><form id="chat-form" class="chat-form"><textarea id="prompt" aria-label="发送给 Codex 的消息" placeholder="描述你想完成的工作…" required></textarea><div class="editor-actions"><span class="chat-meta">Enter 换行 · Ctrl / ⌘ + Enter 发送</span><button type="button" data-action="interrupt" id="interrupt">停止</button><button class="primary" id="send-message" type="submit">发送消息</button></div></form></section></div>
+    <div class="chat-layout"><aside class="panel chat-history">
+      <div class="panel-head"><h2>会话</h2><div class="row-actions">
+        <button class="text-button" data-action="toggle-archived" aria-pressed="false">已归档</button>
+        <button class="text-button" data-action="refresh-threads">刷新</button>
+      </div></div>
+      <div id="thread-list"></div>
+    </aside><section class="panel chat-panel"><div id="messages" class="messages" aria-live="polite"></div><form id="chat-form" class="chat-form"><textarea id="prompt" aria-label="发送给 Codex 的消息" placeholder="描述你想完成的工作…" required></textarea><div class="editor-actions"><span class="chat-meta">Enter 换行 · Ctrl / ⌘ + Enter 发送</span><button type="button" data-action="interrupt" id="interrupt">停止</button><button class="primary" id="send-message" type="submit">发送消息</button></div></form></section></div>
     <details class="raw-rpc"><summary>原生协议 · 请求与事件</summary><div class="note">可调用稳定版原生 JSON-RPC 方法。握手由 Deck 完成，浏览器端使用数字 request id。工具事件在这里原样展示。</div><form id="rpc-form"><label>JSON-RPC 请求<textarea id="rpc-input" class="editor" spellcheck="false">${escape(JSON.stringify({ method: "model/list", params: {} }, null, 2))}</textarea></label><button type="submit">发送请求</button></form><pre id="rpc-result" class="run-result"></pre><details><summary>最近 150 条事件</summary><pre id="rpc-events" class="run-result"></pre></details></details>`
   );
 }
 function renderThreadList() {
-  if (!$("#thread-list")) return;
-  $("#thread-list").innerHTML = state.threads.length
+  const list = $("#thread-list");
+  if (!list) return;
+  const { showArchived, threadActionPending, busy, ready } = state;
+  const toggle = $('[data-action="toggle-archived"]');
+  toggle.setAttribute("aria-pressed", String(showArchived));
+  toggle.disabled = !ready || threadActionPending;
+  $('[data-action="refresh-threads"]').disabled = !ready || threadActionPending;
+  const disabled = busy || threadActionPending ? "disabled" : "";
+  const action = showArchived ? "恢复" : "归档";
+  let emptyText = "连接后显示历史会话";
+  if (ready) emptyText = showArchived ? "暂无已归档会话" : "还没有历史会话";
+  list.innerHTML = state.threads.length
     ? state.threads
-        .map(
-          (t) =>
-            `<button class="thread-button ${state.threadId === t.id ? "active" : ""}" data-thread="${escape(t.id)}" title="${escape(t.preview || t.id)}">${escape(t.name || t.preview || t.id)}</button>`,
-        )
+        .map((t) => {
+          const id = escape(t.id);
+          const name = escape(t.name || t.preview || t.id);
+          const title = escape(t.preview || t.id);
+          return `<div class="thread-row ${state.threadId === t.id ? "active" : ""}">
+            ${showArchived
+              ? `<span class="thread-button" title="${title}">${name}</span>`
+              : `<button class="thread-button" data-thread="${id}" title="${title}" ${disabled}>${name}</button>`}
+            <button class="text-button thread-archive" data-thread-archive="${id}" aria-label="${action}会话：${name}" ${disabled}>${action}</button>
+          </div>`;
+        })
         .join("")
-    : `<div class="empty"><small>${state.ready ? "还没有历史会话" : "连接后显示历史会话"}</small></div>`;
+    : `<div class="empty"><small>${emptyText}</small></div>`;
 }
 function renderChat() {
   if (state.page !== "chat" || !$("#messages")) return;
@@ -726,7 +769,7 @@ function renderChat() {
         )
       : "");
   if (bottom) messages.scrollTop = messages.scrollHeight;
-  $("#send-message").disabled = !state.ready || state.busy;
+  $("#send-message").disabled = !state.ready || state.busy || state.threadActionPending;
   $("#chat-model").disabled = !state.models?.size || state.busy;
   $("#interrupt").disabled = !state.busy;
   $('[data-action="connect"]').textContent = state.ready
@@ -761,9 +804,47 @@ function responseTemplate(method, params) {
     return { decision: "denied" };
   return {};
 }
-async function resumeThread(id) {
+function clearConversation() {
+  state.threadId = "";
+  state.messages = [];
+  state.approvals.clear();
+}
+async function threadAction(method, params) {
+  const ws = state.ws;
+  state.threadActionPending = true;
+  renderChat();
+  try {
+    return await rpc(method, params);
+  } finally {
+    if (state.ws === ws) {
+      state.threadActionPending = false;
+      renderChat();
+    }
+  }
+}
+async function setThreadArchived(id, archived) {
+  if (state.threadActionPending) return;
   if (state.busy) return toast("请先等待当前任务完成或停止执行");
-  const { thread } = await rpc("thread/resume", { threadId: id, sandbox: "danger-full-access" });
+  const ws = state.ws;
+  await threadAction(archived ? "thread/archive" : "thread/unarchive", {
+    threadId: id,
+  });
+  if (state.ws !== ws) return;
+  if (archived && state.threadId === id) clearConversation();
+  state.threads = state.threads.filter((thread) => thread.id !== id);
+  renderChat();
+  toast(archived ? "会话已归档" : "会话已恢复");
+  await refreshThreads();
+}
+async function resumeThread(id) {
+  if (state.threadActionPending) return;
+  if (state.busy) return toast("请先等待当前任务完成或停止执行");
+  const ws = state.ws;
+  const { thread } = await threadAction("thread/resume", {
+    threadId: id,
+    sandbox: "danger-full-access",
+  });
+  if (state.ws !== ws) return;
   state.threadId = thread.id;
   state.messages = [];
   state.approvals.clear();
@@ -798,7 +879,7 @@ async function sendPrompt(e) {
   e.preventDefault();
   const input = $("#prompt");
   const prompt = input.value.trim();
-  if (!prompt || state.busy) return;
+  if (!prompt || state.busy || state.threadActionPending) return;
   if (!state.ready) return toast("请先连接 Codex");
   const { ws, model } = state;
   state.busy = true;
@@ -879,7 +960,6 @@ function bindPage() {
       state.workspaceId = e.target.value;
       state.threadId = "";
       state.messages = [];
-      state.threads = [];
       renderChat();
     };
     $("#chat-form").onsubmit = sendPrompt;
@@ -908,15 +988,15 @@ $("#content").addEventListener("click", async (event) => {
   try {
     if (target.dataset.action) {
       const a = target.dataset.action;
-      if (a === "new-conversation") {
+      if (a === "new-conversation" || a === "new-thread") {
+        if (state.threadActionPending) return;
         if (state.busy) return toast("请先等待当前执行结束或停止执行");
-        state.threadId = "";
-        state.messages = [];
-        state.approvals.clear();
+        clearConversation();
         if (location.hash === "#chat") {
           renderChat();
           $("#prompt").focus();
         } else location.hash = "chat";
+        if (state.showArchived) await showThreadList(false);
         return;
       }
       if (a === "new-workspace") return newWorkspace();
@@ -957,15 +1037,7 @@ $("#content").addEventListener("click", async (event) => {
         return await connect();
       }
       if (a === "refresh-threads") return await refreshThreads();
-      if (a === "new-thread") {
-        if (state.busy) return toast("请先等待当前任务完成或停止执行");
-        state.threadId = "";
-        state.messages = [];
-        state.approvals.clear();
-        renderChat();
-        $("#prompt").focus();
-        return;
-      }
+      if (a === "toggle-archived") return await showThreadList(!state.showArchived);
       if (a === "interrupt") {
         await rpc("turn/interrupt", {
           threadId: state.threadId,
@@ -979,7 +1051,6 @@ $("#content").addEventListener("click", async (event) => {
       if (state.workspaceId !== target.dataset.chat) {
         disconnect();
         state.messages = [];
-        state.threads = [];
         state.threadId = "";
       }
       state.workspaceId = target.dataset.chat;
@@ -996,7 +1067,6 @@ $("#content").addEventListener("click", async (event) => {
         state.workspaceId = "";
         state.threadId = "";
         state.messages = [];
-        state.threads = [];
       }
       toast("已移除登记");
       return await navigate();
@@ -1032,6 +1102,8 @@ $("#content").addEventListener("click", async (event) => {
       await api(`/jobs/${target.dataset.deleteJob}`, "DELETE");
       return await navigate();
     }
+    if (target.dataset.threadArchive)
+      return await setThreadArchived(target.dataset.threadArchive, !state.showArchived);
     if (target.dataset.thread) return await resumeThread(target.dataset.thread);
     if (target.dataset.approval) {
       const id = JSON.parse(target.dataset.approval);
