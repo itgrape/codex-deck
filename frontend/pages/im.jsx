@@ -21,7 +21,7 @@ import {
 } from "@/components/common";
 import { ConfigEditor } from "@/pages/settings";
 import { api, useData } from "@/lib/api";
-import { createImConfig, imChannels } from "@/lib/im-config";
+import { addImChannel, imChannels } from "@/lib/im-config";
 import { formatDate } from "@/lib/utils";
 
 const paths = ["/bridge", "/config/cc-connect"];
@@ -145,7 +145,7 @@ function BridgeSettings({
               onClick={() => setTemplate("feishu")}
             >
               <WandSparkles />
-              生成配置
+              添加渠道
             </Button>
           </div>
           {!workspaces.length && (
@@ -196,8 +196,8 @@ function BridgeSettings({
       </div>
       {template && (
         <FormDialog
-          title="生成渠道配置"
-          submitLabel="生成配置"
+          title="添加渠道配置"
+          submitLabel="添加到草稿"
           onClose={() => setTemplate("")}
           onSubmit={(form) => {
             const workspace = workspaces.find(
@@ -205,7 +205,7 @@ function BridgeSettings({
             );
             if (!workspace) throw new Error("请选择工作目录");
             setDraft(
-              createImConfig({
+              addImChannel(draft, {
                 workspace,
                 codexHome: status.codexHome,
                 stateDir: file.path.replace(/\/config\.toml$/, "/state"),
@@ -233,7 +233,7 @@ function BridgeSettings({
             />
           </Field>
           <p className="text-sm text-muted-foreground">
-            模板会替换编辑器草稿。填写平台凭据和用户白名单后保存。
+            新渠道会加入所选工作目录。填写平台凭据和用户白名单后保存。
           </p>
         </FormDialog>
       )}

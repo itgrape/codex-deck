@@ -1,3 +1,7 @@
+import { parse, stringify } from "smol-toml";
+
+const tomlOptions = { integersAsBigInt: "asNeeded" };
+
 export const imChannels = [
   {
     id: "feishu",
@@ -78,4 +82,60 @@ export function createImConfig({ workspace, codexHome, stateDir, platform }) {
   )
     .map(([key, value]) => `${key} = ${literal(value)}`)
     .join("\n")}\n`;
+}
+
+export function addImChannel(draft, options) {
+  const template = createImConfig(options);
+  if (!draft.trim()) return template;
+
+  let config;
+  try {
+    config = parse(draft, tomlOptions);
+  } catch (error) {
+    throw new Error(`请先修正编辑器中的 TOML：${error.message}`);
+  }
+  if (config.projects !== undefined && !Array.isArray(config.projects))
+    throw new Error("请先将 projects 配置为 [[projects]] 数组");
+
+  const { projects: [newProject] } = parse(template, tomlOptions);
+  if (Object.keys(config).length === 0) return `${draft.trimEnd()}\n\n${template}`;
+  config.projects ??= [];
+  const project = config.projects.find(
+    (item) => item?.agent?.options?.work_dir === options.workspace.path,
+  );
+  const positions = [draft.length];
+  let section;
+  if (project) {
+    if (project.platforms !== undefined && !Array.isArray(project.platforms))
+      throw new Error("请先将 platforms 配置为 [[projects.platforms]] 数组");
+    project.platforms ??= [];
+    project.platforms.push(...newProject.platforms);
+    section = stringify({ projects: { platforms: newProject.platforms } });
+    const projectHeaders = /^[ \t]*\[\[[ \t]*(?:projects|"projects"|'projects')[ \t]*\]\]/gm;
+    for (const header of draft.matchAll(projectHeaders))
+      positions.push(header.index);
+  } else {
+    const names = new Set(config.projects.map((item) => item?.name));
+    const baseName = newProject.name;
+    for (let suffix = 2; names.has(newProject.name); suffix++) {
+      newProject.name = `${baseName} (${suffix})`;
+    }
+    config.projects.push(newProject);
+    section = stringify({ projects: [newProject] });
+  }
+
+  const expected = stringify(config);
+  // Check the parsed result because a header-like line may be inside a value.
+  for (const position of positions) {
+    const before = draft.slice(0, position);
+    const after = draft.slice(position);
+    const gap = before.endsWith("\n") ? "\n" : "\n\n";
+    const candidate = `${before}${gap}${section}${after ? `\n${after}` : ""}`;
+    try {
+      if (stringify(parse(candidate, tomlOptions)) === expected) return candidate;
+    } catch {
+      // Inline arrays may require reserializing the document.
+    }
+  }
+  return expected;
 }

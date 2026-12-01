@@ -110,7 +110,7 @@ git push origin v0.1.0
 ## IM 通信
 
 1. 添加工作目录。
-2. 在「IM 通信」生成 QQ 官方 Bot / QQ OneBot / 微信个人 Bot / 企业微信 Bot / 飞书 Bot / Telegram / Discord 模板，也可按 cc-connect 官方格式添加其他平台和多个 `[[projects]]`。
+2. 在「IM 通信」添加 QQ 官方 Bot / QQ OneBot / 微信个人 Bot / 企业微信 Bot / 飞书 Bot / Telegram / Discord 渠道。选择工作目录后，新渠道会加入对应项目的草稿，尚无对应项目时会新增 `[[projects]]`。也可按 cc-connect 官方格式手动编辑。
 3. 填写平台凭据（推荐 `${ENV_VAR}` 引用环境变量）和 `allow_from` 用户白名单。
 4. 保存配置，启动桥接。模板使用 `yolo` 模式；启动时会同步已有项目的模式并备份原配置。配置修改后停止并重新启动 cc-connect。
 
