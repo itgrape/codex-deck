@@ -11,7 +11,6 @@ import { createRoot } from "react-dom/client";
 import { setNonce } from "get-nonce";
 import {
   CheckCircle2,
-  ChevronRight,
   CircleAlert,
   Code2,
   Folder,
@@ -62,20 +61,28 @@ if (nonce) setNonce(nonce);
 
 const navigation = [
   [
-    ["overview", "概览", LayoutGrid],
-    ["chat", "会话", MessageSquare],
-    ["workspaces", "工作目录", Folder],
-    ["jobs", "定时任务", Timer],
+    "工作台",
+    [
+      ["overview", "概览", LayoutGrid],
+      ["chat", "会话", MessageSquare],
+      ["workspaces", "工作目录", Folder],
+      ["jobs", "定时任务", Timer],
+    ],
   ],
   [
-    ["skills", "Skills", Sparkles],
-    ["mcp", "MCP 服务", Plug],
-    ["im", "IM 通信", MessagesSquare],
-    ["codex-config", "Codex 配置", Code2],
-    ["config", "通用配置", Settings],
+    "管理",
+    [
+      ["skills", "Skills", Sparkles],
+      ["mcp", "MCP 服务", Plug],
+      ["im", "IM 通信", MessagesSquare],
+      ["codex-config", "Codex 配置", Code2],
+      ["config", "通用配置", Settings],
+    ],
   ],
 ];
-const routes = new Map(navigation.flat().map(([key, label]) => [key, label]));
+const routes = new Map(
+  navigation.flatMap(([, items]) => items.map(([key, label]) => [key, label])),
+);
 const pageFromHash = () => {
   const page = window.location.hash.slice(1);
   return routes.has(page) ? page : "overview";
@@ -95,9 +102,10 @@ function Brand() {
 function Navigation({ page, onNavigate }) {
   return (
     <nav className="navigation" aria-label="主导航">
-      {navigation.map((group) => (
-        <div key={group[0][0]} className="nav-group">
-          {group.map(([key, label, Icon]) => (
+      {navigation.map(([title, items]) => (
+        <div key={title} className="nav-group">
+          <p className="nav-label">{title}</p>
+          {items.map(([key, label, Icon]) => (
             <a
               key={key}
               href={`#${key}`}
@@ -161,8 +169,36 @@ function Login({ authenticate }) {
   );
 }
 
+function AccountMenu({ onLogout, mobile = false }) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          className="account-trigger"
+          variant="outline"
+          size="icon"
+          aria-label="账户"
+        >
+          <UserRound />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        align={mobile ? "end" : "start"}
+        side={mobile ? "bottom" : "top"}
+        sideOffset={8}
+      >
+        <DropdownMenuItem onSelect={onLogout}>
+          <LogOut />
+          退出登录
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
 function Shell({ page, onLogout, children }) {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const title = routes.get(page);
   return (
     <div className="app-shell">
       <aside className="main-sidebar">
@@ -174,6 +210,9 @@ function Shell({ page, onLogout, children }) {
           <Brand />
         </a>
         <Navigation page={page} />
+        <div className="sidebar-footer">
+          <AccountMenu onLogout={onLogout} />
+        </div>
       </aside>
       <div className="main-shell">
         <header className="topbar">
@@ -203,33 +242,18 @@ function Shell({ page, onLogout, children }) {
                 />
               </DialogContent>
             </Dialog>
-            <a href="#overview">工作台</a>
-            <ChevronRight size={14} />
-            <span>{routes.get(page)}</span>
+            <a href="#overview" aria-label="Codex Deck 概览">
+              <Brand />
+            </a>
           </div>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                className="account-trigger"
-                variant="outline"
-                size="icon"
-                aria-label="账户"
-              >
-                <UserRound />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem onSelect={onLogout}>
-                <LogOut />
-                退出登录
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <AccountMenu onLogout={onLogout} mobile />
         </header>
         <main
           id="content"
+          aria-labelledby="page-title"
           className={`page-content ${page === "chat" ? "page-chat" : ""}`}
         >
+          <h1 id="page-title" className="sr-only">{title}</h1>
           <div className="page-transition" key={page}>
             <Suspense
               fallback={

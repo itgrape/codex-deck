@@ -25,7 +25,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Textarea } from "@/components/ui/textarea";
-import { Choice, Empty, workspaceChoices } from "@/components/common";
+import { Choice, workspaceChoices } from "@/components/common";
 import { cn } from "@/lib/utils";
 
 const approvalMethods = [
@@ -376,6 +376,7 @@ export function ChatPage({ chat, state, workspaces, run }) {
   const follow = useRef(true);
   const ready = state.connection === "ready";
   const connecting = state.connection === "connecting";
+  const empty = !state.messages.length && !state.approvals.length && !state.busy;
   const activeThread = state.threads.find(({ id }) => id === state.threadId);
   const threadTitle =
     activeThread?.name ||
@@ -429,55 +430,52 @@ export function ChatPage({ chat, state, workspaces, run }) {
 
   return (
     <div className="chat-page">
-      <header className="page-heading chat-heading">
-        <h1>会话</h1>
-        <div className="chat-toolbar">
-          <div className="workspace-select">
-            <Folder size={16} aria-hidden="true" />
-            <Choice
-              label="选择工作目录"
-              placeholder="选择工作目录"
-              value={state.workspaceId}
-              options={workspaceChoices(workspaces)}
-              disabled={workspaces.length === 0}
-              onValueChange={(id) => {
-                if (
-                  id !== state.workspaceId &&
-                  ((!state.busy && !state.pending) ||
-                    window.confirm("切换目录会断开当前连接，确定继续？"))
-                ) {
-                  chat.setWorkspace(
-                    workspaces.find((workspace) => workspace.id === id),
-                  );
-                }
-              }}
-            />
-          </div>
-          <Badge
-            variant="outline"
-            className={cn("status-badge", ready && "status-positive")}
-          >
-            <i aria-hidden="true" />
-            {ready ? "已连接" : connecting ? "连接中" : "未连接"}
-          </Badge>
-          <Button
-            variant={ready ? "outline" : "default"}
-            disabled={connecting || !state.workspaceId}
-            onClick={() =>
-              run(() => {
-                if (
-                  (!state.busy && !state.pending) ||
-                  window.confirm("重新连接会中断当前操作，确定继续？")
-                )
-                  chat.connect();
-              })
-            }
-          >
-            {ready && <RefreshCw />}
-            {ready ? "重新连接" : "连接 Codex"}
-          </Button>
+      <div className="chat-toolbar">
+        <div className="workspace-select">
+          <Folder size={16} aria-hidden="true" />
+          <Choice
+            label="选择工作目录"
+            placeholder="选择工作目录"
+            value={state.workspaceId}
+            options={workspaceChoices(workspaces)}
+            disabled={workspaces.length === 0}
+            onValueChange={(id) => {
+              if (
+                id !== state.workspaceId &&
+                ((!state.busy && !state.pending) ||
+                  window.confirm("切换目录会断开当前连接，确定继续？"))
+              ) {
+                chat.setWorkspace(
+                  workspaces.find((workspace) => workspace.id === id),
+                );
+              }
+            }}
+          />
         </div>
-      </header>
+        <Badge
+          variant="outline"
+          className={cn("status-badge", ready && "status-positive")}
+        >
+          <i aria-hidden="true" />
+          {ready ? "已连接" : connecting ? "连接中" : "未连接"}
+        </Badge>
+        <Button
+          variant={ready ? "outline" : "default"}
+          disabled={connecting || !state.workspaceId}
+          onClick={() =>
+            run(() => {
+              if (
+                (!state.busy && !state.pending) ||
+                window.confirm("重新连接会中断当前操作，确定继续？")
+              )
+                chat.connect();
+            })
+          }
+        >
+          {ready && <RefreshCw />}
+          {ready ? "重新连接" : "连接 Codex"}
+        </Button>
+      </div>
       <div
         className="chat-layout"
         onKeyDown={(event) => {
@@ -500,7 +498,10 @@ export function ChatPage({ chat, state, workspaces, run }) {
           onToggle={setThreadsOpen}
           listRef={threadList}
         />
-        <section className="conversation" aria-label="聊天内容">
+        <section
+          className={cn("conversation", empty && "conversation-empty")}
+          aria-label="聊天内容"
+        >
           <div className="conversation-bar">
             <h2 title={threadTitle}>{threadTitle}</h2>
             <Button
@@ -547,10 +548,12 @@ export function ChatPage({ chat, state, workspaces, run }) {
                 Codex 正在处理
               </div>
             )}
-            {!state.messages.length &&
-              !state.approvals.length &&
-              !state.busy && (
-                <Empty icon={MessageSquare}>
+            {empty && (
+              <div className="chat-welcome">
+                <span className="chat-welcome-icon" aria-hidden="true">
+                  <MessageSquare size={22} />
+                </span>
+                <p>
                   {ready ? (
                     "发送一条消息开始会话"
                   ) : workspaces.length ? (
@@ -558,8 +561,9 @@ export function ChatPage({ chat, state, workspaces, run }) {
                   ) : (
                     <a href="#workspaces">先添加工作目录</a>
                   )}
-                </Empty>
-              )}
+                </p>
+              </div>
+            )}
           </div>
           <form className="composer" onSubmit={submit}>
             <Textarea

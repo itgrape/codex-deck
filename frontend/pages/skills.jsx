@@ -8,7 +8,7 @@ import {
   Empty,
   Field,
   FormDialog,
-  PageHeader,
+  PageActions,
   Panel,
 } from "@/components/common";
 import { api, useData } from "@/lib/api";
@@ -25,26 +25,21 @@ export function SkillsPage({ status, report }) {
   const skills = data.data?.[0] || [];
   return (
     <>
-      <PageHeader
-        title="Skills"
-        actions={
-          <>
-            <Button
-              variant="outline"
-              onClick={() => setDialog({ mode: "upload" })}
-            >
-              <Upload />
-              上传 ZIP
-            </Button>
-            <Button onClick={() => setDialog({ mode: "edit" })}>
-              <Plus />
-              新建技能
-            </Button>
-          </>
-        }
+      <PageActions
+        context={<code className="page-path">{status.skillsDir}</code>}
       >
-        <code className="page-path">{status.skillsDir}</code>
-      </PageHeader>
+        <Button
+          variant="outline"
+          onClick={() => setDialog({ mode: "upload" })}
+        >
+          <Upload />
+          上传 ZIP
+        </Button>
+        <Button onClick={() => setDialog({ mode: "edit" })}>
+          <Plus />
+          新建技能
+        </Button>
+      </PageActions>
       <DataState {...data}>
         <Panel title="全局技能">
           {skills.length === 0 && <Empty icon={Sparkles}>暂无技能</Empty>}

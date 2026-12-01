@@ -24,7 +24,7 @@ import {
   Empty,
   Field,
   FormDialog,
-  PageHeader,
+  PageActions,
   Panel,
   workspaceChoices,
 } from "@/components/common";
@@ -252,24 +252,19 @@ export function JobsPage({ workspaces, report, run }) {
 
   return (
     <>
-      <PageHeader
-        title="定时任务"
-        actions={
-          <>
-            <Button variant="outline" onClick={info.reload}>
-              <RefreshCw />
-              刷新
-            </Button>
-            <Button
-              disabled={!info.data || !workspaces.length}
-              onClick={() => setDialog({ mode: "edit" })}
-            >
-              <Plus />
-              创建任务
-            </Button>
-          </>
-        }
-      />
+      <PageActions>
+        <Button variant="outline" onClick={info.reload}>
+          <RefreshCw />
+          刷新
+        </Button>
+        <Button
+          disabled={!info.data || !workspaces.length}
+          onClick={() => setDialog({ mode: "edit" })}
+        >
+          <Plus />
+          创建任务
+        </Button>
+      </PageActions>
       <DataState {...info}>
         <div className="panel-stack">
           <Panel title="任务计划">

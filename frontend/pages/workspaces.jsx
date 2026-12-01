@@ -9,14 +9,13 @@ import {
   Timer,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import {
   DataState,
   Empty,
   Field,
   FormDialog,
-  PageHeader,
+  PageActions,
   Panel,
 } from "@/components/common";
 import { api, useData } from "@/lib/api";
@@ -66,17 +65,14 @@ export function WorkspacePage({
   const [dialog, setDialog] = useState(null);
   return (
     <>
-      <PageHeader
-        title="工作目录"
-        actions={
-          <Button onClick={() => setDialog({ add: true })}>
-            <FolderPlus />
-            添加目录
-          </Button>
-        }
+      <PageActions
+        context={<code className="page-path">{status.workspaceRoot}</code>}
       >
-        <code className="page-path">{status.workspaceRoot}</code>
-      </PageHeader>
+        <Button onClick={() => setDialog({ add: true })}>
+          <FolderPlus />
+          添加目录
+        </Button>
+      </PageActions>
       <Panel title="已登记目录">
         {workspaces.length === 0 && <Empty icon={Folder}>暂无工作目录</Empty>}
         {workspaces.map((workspace) => (
@@ -142,15 +138,12 @@ export function OverviewPage({ workspaces, openChat, startChat }) {
   const [status, jobs, runs] = info.data || [];
   return (
     <>
-      <PageHeader
-        title="概览"
-        actions={
-          <Button onClick={startChat}>
-            <Plus />
-            新会话
-          </Button>
-        }
-      />
+      <PageActions>
+        <Button onClick={startChat}>
+          <Plus />
+          新会话
+        </Button>
+      </PageActions>
       <DataState {...info}>
         {info.data && (
           <>
@@ -181,15 +174,11 @@ export function OverviewPage({ workspaces, openChat, startChat }) {
                   href: "#im",
                 },
               ].map(({ label, value, icon: Icon, href }) => (
-                <Card key={label} className="metric">
-                  <a href={href}>
-                    <span className="metric-label">{label}</span>
-                    <span className="metric-icon">
-                      <Icon />
-                    </span>
-                    <strong>{value}</strong>
-                  </a>
-                </Card>
+                <a key={label} className="metric" href={href}>
+                  <span className="metric-label">{label}</span>
+                  <Icon className="metric-icon" aria-hidden="true" />
+                  <strong>{value}</strong>
+                </a>
               ))}
             </section>
             <div className="overview-grid">

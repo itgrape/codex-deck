@@ -17,15 +17,12 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 
-export function PageHeader({ title, actions, children }) {
+export function PageActions({ context, children }) {
   return (
-    <header className="page-heading">
-      <div className="min-w-0">
-        <h1>{title}</h1>
-        {children}
-      </div>
-      {actions && <div className="actions">{actions}</div>}
-    </header>
+    <div className="page-actions">
+      {context}
+      <div className="actions">{children}</div>
+    </div>
   );
 }
 

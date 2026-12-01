@@ -14,7 +14,7 @@ import {
   Choice,
   DataState,
   Field,
-  PageHeader,
+  PageActions,
   Panel,
 } from "@/components/common";
 import { api, useData } from "@/lib/api";
@@ -36,18 +36,15 @@ const mcpPaths = ["/mcp"];
 export function GeneralPage({ report }) {
   const info = useData(generalPaths);
   return (
-    <>
-      {!info.data && <PageHeader title="通用配置" />}
-      <DataState {...info}>
-        {info.data && (
-          <GeneralForm
-            initial={info.data[0]}
-            reload={info.reload}
-            report={report}
-          />
-        )}
-      </DataState>
-    </>
+    <DataState {...info}>
+      {info.data && (
+        <GeneralForm
+          initial={info.data[0]}
+          reload={info.reload}
+          report={report}
+        />
+      )}
+    </DataState>
   );
 }
 
@@ -83,26 +80,21 @@ function GeneralForm({ initial, reload, report }) {
 
   return (
     <form className="general-settings" onSubmit={save}>
-      <PageHeader
-        title="通用配置"
-        actions={
-          <>
-            <Button
-              variant="outline"
-              type="button"
-              disabled={pending}
-              onClick={reload}
-            >
-              <RefreshCw />
-              重新加载
-            </Button>
-            <Button type="submit" disabled={pending}>
-              <Save />
-              保存配置
-            </Button>
-          </>
-        }
-      />
+      <PageActions>
+        <Button
+          variant="outline"
+          type="button"
+          disabled={pending}
+          onClick={reload}
+        >
+          <RefreshCw />
+          重新加载
+        </Button>
+        <Button type="submit" disabled={pending}>
+          <Save />
+          保存配置
+        </Button>
+      </PageActions>
       <div className="settings-layout">
         <Panel
           title={
@@ -281,22 +273,19 @@ function LoadedEditor({ file, ...props }) {
 export function CodexConfigPage({ report }) {
   const info = useData(codexPaths);
   return (
-    <>
-      <PageHeader title="Codex 配置" />
-      <DataState {...info}>
-        {info.data && (
-          <LoadedEditor
-            file={info.data[0]}
-            path="/config/codex"
-            format="TOML"
-            title="config.toml"
-            onSave={report}
-            onReload={info.reload}
-            notice="配置已保存，重新连接会话后生效"
-          />
-        )}
-      </DataState>
-    </>
+    <DataState {...info}>
+      {info.data && (
+        <LoadedEditor
+          file={info.data[0]}
+          path="/config/codex"
+          format="TOML"
+          title="config.toml"
+          onSave={report}
+          onReload={info.reload}
+          notice="配置已保存，重新连接会话后生效"
+        />
+      )}
+    </DataState>
   );
 }
 
@@ -319,30 +308,27 @@ const mcpExample = JSON.stringify(
 export function McpPage({ report }) {
   const info = useData(mcpPaths);
   return (
-    <>
-      <PageHeader title="MCP 服务" />
-      <DataState {...info}>
-        {info.data && (
-          <div className="panel-stack">
-            <LoadedEditor
-              file={info.data[0]}
-              path="/mcp"
-              format="JSON"
-              title="mcp_servers"
-              onSave={report}
-              onReload={info.reload}
-              notice="MCP 配置已保存，重新连接会话后生效"
-            />
-            <details className="protocol">
-              <summary>
-                <PlugZap size={15} />
-                配置示例
-              </summary>
-              <pre className="output">{mcpExample}</pre>
-            </details>
-          </div>
-        )}
-      </DataState>
-    </>
+    <DataState {...info}>
+      {info.data && (
+        <div className="panel-stack">
+          <LoadedEditor
+            file={info.data[0]}
+            path="/mcp"
+            format="JSON"
+            title="mcp_servers"
+            onSave={report}
+            onReload={info.reload}
+            notice="MCP 配置已保存，重新连接会话后生效"
+          />
+          <details className="protocol">
+            <summary>
+              <PlugZap size={15} />
+              配置示例
+            </summary>
+            <pre className="output">{mcpExample}</pre>
+          </details>
+        </div>
+      )}
+    </DataState>
   );
 }

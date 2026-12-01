@@ -16,7 +16,6 @@ import {
   Empty,
   Field,
   FormDialog,
-  PageHeader,
   Panel,
   workspaceChoices,
 } from "@/components/common";
@@ -245,18 +244,15 @@ function BridgeSettings({
 export function ImPage(props) {
   const info = useData(paths);
   return (
-    <>
-      <PageHeader title="IM 通信" />
-      <DataState {...info}>
-        {info.data && (
-          <BridgeSettings
-            {...props}
-            bridge={info.data[0]}
-            file={info.data[1]}
-            reload={info.reload}
-          />
-        )}
-      </DataState>
-    </>
+    <DataState {...info}>
+      {info.data && (
+        <BridgeSettings
+          {...props}
+          bridge={info.data[0]}
+          file={info.data[1]}
+          reload={info.reload}
+        />
+      )}
+    </DataState>
   );
 }
