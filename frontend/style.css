@@ -862,6 +862,10 @@
   white-space: nowrap;
 }
 .conversation {
+  --transcript-width: 752px;
+  --avatar-size: 32px;
+  --message-gap: 10px;
+  --assistant-indent: calc(var(--avatar-size) + var(--message-gap));
   display: flex;
   border: 1px solid var(--border);
   border-radius: 14px;
@@ -877,13 +881,35 @@
 .mobile-thread-toggle {
   display: none;
 }
+.chat-page :is(.messages, .thread-list, .tool-message pre, .approval pre, .markdown pre, .markdown table) {
+  scrollbar-width: thin;
+  scrollbar-color: #bbb9b6 transparent;
+}
+.chat-page :is(.messages, .thread-list, .tool-message pre, .approval pre, .markdown pre, .markdown table):where(:hover, :focus-within) {
+  scrollbar-color: #8c8985 transparent;
+}
+@media (forced-colors: active) {
+  .chat-page :is(.messages, .thread-list, .tool-message pre, .approval pre, .markdown pre, .markdown table) {
+    scrollbar-color: auto;
+  }
+}
 .messages {
   flex: 1;
   min-height: 0;
   overflow: auto;
   padding: 24px clamp(15px, 3vw, 42px);
   scroll-padding-block: 20px;
-  scrollbar-gutter: stable;
+  scrollbar-gutter: stable both-edges;
+}
+.transcript {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  max-width: var(--transcript-width);
+  margin-inline: auto;
+}
+.transcript > :is(.tool-message, .approval, .working) {
+  margin-inline-start: var(--assistant-indent);
 }
 .conversation-empty .conversation-bar {
   margin-bottom: auto;
@@ -920,16 +946,14 @@
 .message {
   display: flex;
   align-items: flex-start;
-  gap: 10px;
-  max-width: 752px;
-  margin: 0 auto 20px;
+  gap: var(--message-gap);
 }
 .message-avatar {
   display: grid;
   place-items: center;
   flex: none;
-  width: 32px;
-  height: 32px;
+  width: var(--avatar-size);
+  height: var(--avatar-size);
   color: var(--accent-ink);
   background: var(--accent-surface);
   border-radius: 8px;
@@ -975,9 +999,8 @@
 .approval {
   display: grid;
   gap: 8px;
-  max-width: 850px;
-  margin: 0 auto 12px;
   font-size: 13px;
+  overflow-wrap: anywhere;
 }
 .approval pre,
 .tool-message pre {
@@ -989,12 +1012,11 @@
   font-size: 12px;
 }
 .tool-message {
-  max-width: 850px;
-  margin: 0 auto 12px;
   border: 1px solid var(--border);
   border-radius: 8px;
   padding: 8px 10px;
   background: var(--muted);
+  overflow-wrap: anywhere;
 }
 .tool-message summary,
 .protocol > summary {
@@ -1015,7 +1037,7 @@
 }
 .composer {
   width: calc(100% - 44px);
-  max-width: 752px;
+  max-width: var(--transcript-width);
   margin: 3px auto 18px;
   border: 1px solid var(--input);
   border-radius: 16px;
@@ -1500,12 +1522,9 @@
   .messages {
     padding: 12px 9px;
   }
-  .message {
-    gap: 6px;
-  }
-  .message-avatar {
-    width: 23px;
-    height: 23px;
+  .conversation {
+    --avatar-size: 23px;
+    --message-gap: 6px;
   }
   .composer [data-slot="textarea"] {
     min-height: 54px;

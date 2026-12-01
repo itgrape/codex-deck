@@ -530,40 +530,42 @@ export function ChatPage({ chat, state, workspaces, run }) {
                 80;
             }}
           >
-            {state.messages.map((message) => (
-              <ChatMessage key={message.key} message={message} />
-            ))}
-            {state.approvals.map((request) => (
-              <Approval
-                key={JSON.stringify(request.id)}
-                request={request}
-                respond={(result) =>
-                  run(() => chat.respond(request.id, result()))
-                }
-              />
-            ))}
-            {state.busy && (
-              <div className="working" role="status">
-                <LoaderCircle size={16} className="animate-spin" />
-                Codex 正在处理
-              </div>
-            )}
-            {empty && (
-              <div className="chat-welcome">
-                <span className="chat-welcome-icon" aria-hidden="true">
-                  <MessageSquare size={22} />
-                </span>
-                <p>
-                  {ready ? (
-                    "发送一条消息开始会话"
-                  ) : workspaces.length ? (
-                    "连接 Codex 后开始会话"
-                  ) : (
-                    <a href="#workspaces">先添加工作目录</a>
-                  )}
-                </p>
-              </div>
-            )}
+            <div className="transcript">
+              {state.messages.map((message) => (
+                <ChatMessage key={message.key} message={message} />
+              ))}
+              {state.approvals.map((request) => (
+                <Approval
+                  key={JSON.stringify(request.id)}
+                  request={request}
+                  respond={(result) =>
+                    run(() => chat.respond(request.id, result()))
+                  }
+                />
+              ))}
+              {state.busy && (
+                <div className="working" role="status">
+                  <LoaderCircle size={16} className="animate-spin" />
+                  Codex 正在处理
+                </div>
+              )}
+              {empty && (
+                <div className="chat-welcome">
+                  <span className="chat-welcome-icon" aria-hidden="true">
+                    <MessageSquare size={22} />
+                  </span>
+                  <p>
+                    {ready ? (
+                      "发送一条消息开始会话"
+                    ) : workspaces.length ? (
+                      "连接 Codex 后开始会话"
+                    ) : (
+                      <a href="#workspaces">先添加工作目录</a>
+                    )}
+                  </p>
+                </div>
+              )}
+            </div>
           </div>
           <form className="composer" onSubmit={submit}>
             <Textarea
