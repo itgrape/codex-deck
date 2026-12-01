@@ -1,4 +1,4 @@
-import { memo, useLayoutEffect, useRef, useState } from "react";
+import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   Archive,
   ArchiveRestore,
@@ -387,6 +387,11 @@ export function ChatPage({ chat, state, workspaces, run }) {
     ...(state.models || []),
   ];
 
+  useEffect(() => {
+    if (state.workspaceId && chat.getSnapshot().connection === "idle")
+      run(() => chat.connect());
+  }, [chat, run, state.workspaceId]);
+
   useLayoutEffect(() => {
     const key = `${state.workspaceId}:${state.threadId}`;
     if (key !== lastThread.current || follow.current)
@@ -557,6 +562,8 @@ export function ChatPage({ chat, state, workspaces, run }) {
                   <p>
                     {ready ? (
                       "发送一条消息开始会话"
+                    ) : connecting ? (
+                      "正在连接 Codex…"
                     ) : workspaces.length ? (
                       "连接 Codex 后开始会话"
                     ) : (
