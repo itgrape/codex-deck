@@ -7,8 +7,10 @@ const initial = {
   models: null,
   model: "",
   threadId: "",
+  readOnly: false,
   turnId: "",
   messages: [],
+  jobMessages: [],
   approvals: [],
   events: [],
   busy: false,
@@ -57,8 +59,10 @@ export function createChat(report) {
   function resetConversation() {
     update({
       threadId: "",
+      readOnly: false,
       turnId: "",
       messages: [],
+      jobMessages: [],
       approvals: [],
       busy: false,
     });
@@ -158,6 +162,14 @@ export function createChat(report) {
     }
   }
 
+  function addJobMessages(threadId, messages) {
+    if (threadId !== state.threadId) return;
+    const byId = new Map([...state.jobMessages, ...messages].map((item) => [item.id, item]));
+    update({
+      jobMessages: [...byId.values()].sort((a, b) => a.finishedAt.localeCompare(b.finishedAt)),
+    });
+  }
+
   function receive(event, connection) {
     if (connection !== socket) return;
     let message;
@@ -167,6 +179,10 @@ export function createChat(report) {
       return;
     }
     const { id, method, params: p = {} } = message;
+    if (method === "deck/jobMessage") {
+      addJobMessages(p.threadId, [p.message]);
+      return;
+    }
     if (!method) {
       const request = requests.get(id);
       if (request) {
@@ -208,7 +224,7 @@ export function createChat(report) {
       if (method === "thread/archived" && p.threadId === state.threadId)
         resetConversation();
       refreshThreads().catch((error) => report(error.message, "error"));
-    } else if (p.threadId && p.threadId !== state.threadId) {
+    } else if (p.threadId && (p.threadId !== state.threadId || state.readOnly)) {
       return;
     } else if (method === "item/agentMessage/delta") {
       updateItem(
@@ -264,9 +280,9 @@ export function createChat(report) {
     };
     connection.onclose = () => {
       if (socket !== connection) return;
-      const { messages, threadId } = state;
+      const { messages, threadId, readOnly } = state;
       disconnect();
-      update({ messages, threadId });
+      update({ messages, threadId, readOnly });
       report("连接已关闭，请重新连接", "error");
     };
   }
@@ -280,24 +296,40 @@ export function createChat(report) {
   async function resume(id) {
     if (state.pending || state.busy) return;
     const connection = socket;
+    const retrying = state.readOnly && state.threadId === id;
     update({ pending: true });
     try {
-      const { thread } = await rpc("thread/resume", {
-        threadId: id,
-        sandbox: "danger-full-access",
-      });
+      let thread;
+      let readOnly = false;
+      try {
+        ({ thread } = await rpc("thread/resume", {
+          threadId: id,
+          sandbox: "danger-full-access",
+        }));
+      } catch (error) {
+        if (socket !== connection) return;
+        if (!/already has an active writer\b/i.test(error.message)) throw error;
+        ({ thread } = await rpc("thread/read", {
+          threadId: id,
+          includeTurns: true,
+        }));
+        readOnly = true;
+      }
       if (socket !== connection) return;
       const turns = thread.turns || [];
-      const running = turns.find((turn) => turn.status === "inProgress");
+      const running = !readOnly && turns.find((turn) => turn.status === "inProgress");
       update({
         threadId: thread.id,
+        readOnly,
         turnId: running?.id || "",
         messages: turns.flatMap((turn) =>
           (turn.items || []).map((item) => fromItem(item, turn.id)),
         ),
+        jobMessages: thread.id === state.threadId ? state.jobMessages : [],
         approvals: [],
         busy: Boolean(running),
       });
+      if (readOnly && retrying) report("会话仍由其他客户端占用，已刷新历史");
     } finally {
       if (socket === connection) update({ pending: false });
     }
@@ -323,7 +355,7 @@ export function createChat(report) {
 
   async function send(text) {
     const connection = socket;
-    if (state.pending || state.busy || !text.trim()) return;
+    if (state.pending || state.busy || state.readOnly || !text.trim()) return;
     if (state.connection !== "ready") throw new Error("请先连接 Codex");
     const key = localMessageId();
     const model = state.model || undefined;
@@ -364,6 +396,7 @@ export function createChat(report) {
     connect,
     disconnect,
     setWorkspace,
+    addJobMessages,
     setModel: (model) => update({ model }),
     newThread,
     refreshThreads,

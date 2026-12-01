@@ -1,8 +1,12 @@
 import { createInterface } from "node:readline";
+import { join } from "node:path";
 const send = (value) => process.stdout.write(JSON.stringify(value) + "\n");
+const catalog = process.argv.includes("--catalog");
+const storedThread = { id: "target-thread", name: "Project updates", cwd: process.cwd() };
 let threadSequence = 0;
 let threadId = "";
 let prompt = "";
+let input;
 let approvalPending = false;
 const complete = () => {
   send({
@@ -18,7 +22,7 @@ const complete = () => {
               HTTP_PROXY: process.env.HTTP_PROXY,
               http_proxy: process.env.http_proxy,
             })
-          : "mock native output",
+          : prompt.endsWith("skill delivery") ? JSON.stringify(input) : "mock native output",
     },
   });
   send({
@@ -36,9 +40,20 @@ createInterface({ input: process.stdin }).on("line", (line) => {
     return send({ id: m.id, result: { thread: { id: threadId } } });
   }
   if (m.method === "thread/list")
-    return send({ id: m.id, result: { data: [], nextCursor: null } });
+    return send({ id: m.id, result: { data: catalog ? [storedThread] : [], nextCursor: null } });
+  if (catalog && ["thread/read", "thread/resume"].includes(m.method) && m.params.threadId === storedThread.id)
+    return send({ id: m.id, result: { thread: storedThread } });
+  if (catalog && m.method === "skills/list") {
+    const skills = ["review", "report"].map((name) => ({
+      name,
+      enabled: true,
+      path: join(process.cwd(), ".agents", "skills", name, "SKILL.md"),
+    }));
+    return send({ id: m.id, result: { data: [{ cwd: process.cwd(), skills }] } });
+  }
   if (m.method === "turn/start") {
-    prompt = m.params.input[0].text;
+    input = m.params.input;
+    prompt = input[0].text;
     send({
       id: m.id,
       result: { turn: { id: "turn-1", status: "inProgress" } },

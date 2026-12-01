@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -274,6 +275,136 @@ test("scheduler executes native turns, persists output, rejects interactive appr
     app.store.read().runs.find((r) => r.jobId === hanging.id).status,
     "interrupted",
   );
+});
+
+test("one-time plans validate their date, persist the trigger, and can be rescheduled", async (t) => {
+  const { app, request } = await setup(t);
+  const { data: workspace } = await request("/api/workspaces", "POST", {
+    name: "Project",
+    path: "project",
+    create: true,
+  });
+  const input = {
+    name: "One-time job",
+    workspaceId: workspace.id,
+    prompt: "success",
+    scheduleType: "once",
+  };
+  for (const runAt of ["invalid", new Date(Date.now() - 60_000).toISOString()])
+    assert.equal((await request("/api/jobs", "POST", { ...input, runAt })).status, 400);
+
+  const runAt = new Date(Date.now() + 1500).toISOString();
+  const created = await request("/api/jobs", "POST", { ...input, runAt });
+  assert.equal(created.status, 201);
+  const { id } = created.data;
+  const path = `/api/jobs/${id}`;
+  assert.equal((await request("/api/jobs")).data[0].nextRun, runAt);
+
+  await poll(() => {
+    const run = app.store.read().runs.find((entry) => entry.jobId === id);
+    return run?.status === "completed" && !app.scheduler.active.has(id);
+  });
+  const { data: [triggered] } = await request("/api/jobs");
+  assert.ok(triggered.triggeredAt);
+  assert.equal(triggered.enabled, false);
+  assert.equal(triggered.nextRun, null);
+  await app.scheduler.init();
+  await app.scheduler.run(id, runAt);
+  assert.equal(app.store.read().runs.filter((run) => run.jobId === id).length, 1);
+  assert.equal((await request(path, "PUT", { ...triggered, enabled: true })).status, 400);
+
+  const later = new Date(Date.now() + 60_000).toISOString();
+  const updated = await request(path, "PUT", { ...input, runAt: later, enabled: false });
+  assert.equal(updated.status, 200);
+  assert.equal(updated.data.triggeredAt, undefined);
+  assert.equal((await request("/api/jobs")).data[0].nextRun, null);
+  assert.equal((await request(path, "PUT", { ...updated.data, enabled: true })).status, 200);
+  assert.equal((await request("/api/jobs")).data[0].nextRun, later);
+});
+
+test("jobs load selected skills and deliver to the selected Deck or IM session", async (t) => {
+  const dataDir = await mkdtemp(join(tmpdir(), "deck-delivery-"));
+  const stateDir = join(dataDir, "run");
+  await mkdir(stateDir);
+  const sent = [];
+  const session = { project: "Project", platform: "feishu", session_key: "feishu:oc_target:ou_user" };
+  const socket = createServer(async (req, res) => {
+    if (req.method === "GET" && req.url === "/sessions") {
+      res.end(JSON.stringify([session]));
+    } else if (req.method === "POST" && req.url === "/send") {
+      let text = "";
+      for await (const chunk of req) text += chunk;
+      sent.push(JSON.parse(text));
+      res.end('{"status":"ok"}');
+    } else {
+      res.writeHead(404).end();
+    }
+  });
+  socket.listen(join(stateDir, "api.sock"));
+  await once(socket, "listening");
+  t.after(async () => {
+    await new Promise((resolve) => socket.close(resolve));
+    await rm(dataDir, { recursive: true, force: true });
+  });
+  const command = join(dataDir, "fake-bridge");
+  await writeFile(command, "#!/bin/sh\nexec sleep 60\n", { mode: 0o700 });
+  const { app, base, request } = await setup(t, { ccCommand: command, codexArgs: [fixture, "--catalog"] });
+  const { data: workspace } = await request("/api/workspaces", "POST", {
+    name: "Project", path: "project", create: true,
+  });
+  const { data: config } = await request("/api/config/cc-connect");
+  assert.equal((await request("/api/config/cc-connect", "PUT", {
+    revision: config.revision,
+    content: `data_dir = ${JSON.stringify(dataDir)}\n[[projects]]\nname = "Project"\n[projects.agent]\ntype = "codex"\n[projects.agent.options]\nwork_dir = "project"\nmode = "yolo"\n`,
+  })).status, 200);
+  assert.equal((await request("/api/bridge/start", "POST")).status, 200);
+
+  const { data: options } = await request(`/api/jobs/options?workspaceId=${workspace.id}`);
+  assert.deepEqual(options.skills.map(({ name }) => name), ["review", "report"]);
+  assert.equal(options.threads[0].id, "target-thread");
+  assert.deepEqual(options.sessions, [{ project: session.project, platform: session.platform, sessionKey: session.session_key }]);
+  const input = {
+    name: "Report", prompt: "skill delivery", workspaceId: workspace.id,
+    cron: "0 9 * * *", enabled: false, skills: options.skills.map(({ path }) => path),
+  };
+  const start = async (destination) => {
+    const { status, data: job } = await request("/api/jobs", "POST", { ...input, destination });
+    assert.equal(status, 201);
+    const started = await request(`/api/jobs/${job.id}/run`, "POST");
+    assert.equal(started.status, 202);
+    return poll(() => {
+      const run = app.store.read().runs.find(({ id }) => id === started.data.id);
+      return run?.delivery && run.delivery.status !== "pending" && run;
+    });
+  };
+  const ws = new WebSocket(`${base.replace("http:", "ws:")}/rpc?workspace=${workspace.id}`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  t.after(() => ws.terminate());
+  await nextMessage(ws, (message) => message.method === "deck/ready");
+  const notification = nextMessage(ws, (message) => message.method === "deck/jobMessage");
+  const deck = await start({ type: "thread", threadId: "target-thread" });
+  assert.equal(deck.status, "completed");
+  assert.equal(deck.delivery.status, "sent");
+  assert.deepEqual(JSON.parse(deck.output), [
+    { type: "text", text: "$review $report\n\nskill delivery" },
+    ...options.skills.map(({ name, path }) => ({ type: "skill", name, path })),
+  ]);
+  const { params } = await notification;
+  assert.equal(params.threadId, "target-thread");
+  const { data: history } = await request(`/api/jobs/messages?workspaceId=${workspace.id}&threadId=target-thread`);
+  assert.deepEqual(history, [params.message]);
+
+  const destination = { type: "im", project: session.project, sessionKey: session.session_key };
+  const im = await start(destination);
+  assert.equal(im.delivery.status, "sent");
+  assert.deepEqual(sent, [{ project: session.project, session_key: session.session_key, message: `定时任务：Report\n\n${im.output}` }]);
+  await request("/api/bridge/stop", "POST");
+  const failed = await start(destination);
+  assert.equal(failed.status, "completed");
+  assert.equal(failed.delivery.status, "failed");
+  assert.ok(failed.output);
+  assert.equal(sent.length, 1);
 });
 test("runtime rejects pending requests immediately when child exits", async () => {
   const runtime = new CodexRuntime({

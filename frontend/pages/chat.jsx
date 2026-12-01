@@ -26,7 +26,8 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Textarea } from "@/components/ui/textarea";
 import { Choice, workspaceChoices } from "@/components/common";
-import { cn } from "@/lib/utils";
+import { api } from "@/lib/api";
+import { cn, formatDate } from "@/lib/utils";
 
 const approvalMethods = [
   "item/commandExecution/requestApproval",
@@ -131,7 +132,10 @@ const ChatMessage = memo(function ChatMessage({ message }) {
       )}
       <div className="message-content">
         {message.role === "assistant" ? (
-          <ModelMarkdown>{message.text}</ModelMarkdown>
+          <>
+            {message.title && <p className="text-sm text-muted-foreground">{message.title}</p>}
+            <ModelMarkdown>{message.text}</ModelMarkdown>
+          </>
         ) : (
           <div className="message-text">{message.text}</div>
         )}
@@ -180,8 +184,8 @@ function ThreadList({ chat, state, run, start, open, onToggle, listRef }) {
           <Button
             size="icon-sm"
             variant="ghost"
-            aria-label="刷新会话"
-            title="刷新会话"
+            aria-label="刷新会话列表"
+            title="刷新会话列表"
             disabled={
               state.connection !== "ready" ||
               state.pending ||
@@ -376,7 +380,8 @@ export function ChatPage({ chat, state, workspaces, run }) {
   const follow = useRef(true);
   const ready = state.connection === "ready";
   const connecting = state.connection === "connecting";
-  const empty = !state.messages.length && !state.approvals.length && !state.busy;
+  const empty =
+    !state.messages.length && !state.jobMessages.length && !state.approvals.length && !state.busy && !state.readOnly;
   const activeThread = state.threads.find(({ id }) => id === state.threadId);
   const threadTitle =
     activeThread?.name ||
@@ -392,6 +397,22 @@ export function ChatPage({ chat, state, workspaces, run }) {
       run(() => chat.connect());
   }, [chat, run, state.workspaceId]);
 
+  useEffect(() => {
+    const { threadId, workspaceId } = state;
+    if (!ready || !threadId) return;
+    const controller = new AbortController();
+    const query = new URLSearchParams({ workspaceId, threadId });
+    run(async () => {
+      try {
+        const messages = await api(`/jobs/messages?${query}`, "GET", undefined, controller.signal);
+        if (!controller.signal.aborted) chat.addJobMessages(threadId, messages);
+      } catch (error) {
+        if (!controller.signal.aborted) throw error;
+      }
+    });
+    return () => controller.abort();
+  }, [chat, ready, run, state.threadId, state.workspaceId]);
+
   useLayoutEffect(() => {
     const key = `${state.workspaceId}:${state.threadId}`;
     if (key !== lastThread.current || follow.current)
@@ -399,6 +420,7 @@ export function ChatPage({ chat, state, workspaces, run }) {
     lastThread.current = key;
   }, [
     state.messages,
+    state.jobMessages,
     state.approvals,
     state.busy,
     state.workspaceId,
@@ -420,7 +442,7 @@ export function ChatPage({ chat, state, workspaces, run }) {
   function submit(event) {
     event.preventDefault();
     const text = draft.trim();
-    if (!text || !ready || state.busy || state.pending) return;
+    if (!text || !ready || state.busy || state.pending || state.readOnly) return;
     setDraft("");
     follow.current = true;
     run(async () => {
@@ -536,8 +558,21 @@ export function ChatPage({ chat, state, workspaces, run }) {
             }}
           >
             <div className="transcript">
+              {state.readOnly && !state.messages.length && (
+                <p className="working">暂无已保存的消息</p>
+              )}
               {state.messages.map((message) => (
                 <ChatMessage key={message.key} message={message} />
+              ))}
+              {state.jobMessages.map((message) => (
+                <ChatMessage
+                  key={message.id}
+                  message={{
+                    role: "assistant",
+                    title: `定时任务 · ${message.name} · ${formatDate(message.finishedAt)}`,
+                    text: message.text || "任务已完成，无文本输出。",
+                  }}
+                />
               ))}
               {state.approvals.map((request) => (
                 <Approval
@@ -575,9 +610,31 @@ export function ChatPage({ chat, state, workspaces, run }) {
             </div>
           </div>
           <form className="composer" onSubmit={submit}>
+            {state.readOnly && (
+              <div className="composer-actions">
+                <p className="text-sm text-muted-foreground" role="status">
+                  其他客户端正在占用此会话。当前显示已保存的历史。
+                </p>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="shrink-0"
+                  disabled={!ready || state.pending}
+                  onClick={() => run(() => chat.resume(state.threadId))}
+                >
+                  <RefreshCw
+                    aria-hidden="true"
+                    className={cn(state.pending && "animate-spin")}
+                  />
+                  {state.pending ? "刷新中…" : "刷新会话"}
+                </Button>
+              </div>
+            )}
             <Textarea
               ref={prompt}
               aria-label="消息"
+              disabled={state.readOnly}
               placeholder="输入消息…"
               value={draft}
               onChange={(event) => setDraft(event.target.value)}
@@ -597,7 +654,7 @@ export function ChatPage({ chat, state, workspaces, run }) {
                 label="选择模型"
                 value={state.model || modelDefault}
                 options={modelOptions}
-                disabled={!state.models?.length || state.busy}
+                disabled={!state.models?.length || state.busy || state.readOnly}
                 onValueChange={(value) =>
                   chat.setModel(value === modelDefault ? "" : value)
                 }
@@ -618,7 +675,7 @@ export function ChatPage({ chat, state, workspaces, run }) {
                   type="submit"
                   title="发送 · Ctrl / ⌘ + Enter"
                   disabled={
-                    !ready || state.busy || state.pending || !draft.trim()
+                    !ready || state.busy || state.pending || state.readOnly || !draft.trim()
                   }
                 >
                   <ArrowUp />

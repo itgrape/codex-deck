@@ -2,6 +2,14 @@ import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 import { EventEmitter } from "node:events";
 
+export async function listSkills(runtime, cwd) {
+  const result = await runtime.request(
+    "skills/list", { cwds: [cwd], forceReload: true }, 10_000,
+  );
+  return (result.data || []).flatMap(({ skills }) => skills || [])
+    .filter(({ enabled, name, path }) => enabled && name && path);
+}
+
 export class CodexRuntime extends EventEmitter {
   constructor({
     command = "codex",
@@ -70,10 +78,10 @@ export class CodexRuntime extends EventEmitter {
       }
     });
   }
-  async initialize() {
+  async initialize(timeout) {
     const result = await this.request("initialize", {
       clientInfo: { name: "codex_deck", title: "Codex Deck", version: "0.1.0" },
-    });
+    }, timeout);
     this.send({ method: "initialized" });
     return result;
   }

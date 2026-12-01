@@ -18,7 +18,7 @@ import {
   workspacePath,
   jobInput,
 } from "./resources.js";
-import { CodexRuntime } from "./runtime.js";
+import { CodexRuntime, listSkills } from "./runtime.js";
 import { Bridge } from "./bridge.js";
 import { Scheduler, validateCron } from "./scheduler.js";
 import { Settings, childEnvironment } from "./settings.js";
@@ -157,12 +157,48 @@ export async function createApp(options = {}) {
   const concurrency = general.settings.jobConcurrency;
   if (!Number.isInteger(concurrency) || concurrency < 1 || concurrency > 16)
     throw new Error("DECK_JOB_CONCURRENCY 必须为 1–16");
+  const chatClients = new Map();
   const scheduler = new Scheduler({
     store,
     workspaceRoot,
     runtimeOptions,
     concurrency,
+    bridge,
+    onJobMessage(workspaceId, threadId, message) {
+      for (const client of chatClients.values()) {
+        if (client.workspaceId === workspaceId)
+          client.send({ method: "deck/jobMessage", params: { threadId, message } });
+      }
+    },
   });
+  async function jobOptions(workspaceId) {
+    const workspace = store.read().workspaces.find(({ id }) => id === workspaceId);
+    if (!workspace) throw new HttpError(404, "工作目录不存在");
+    const cwd = await workspacePath(workspaceRoot, workspace.path);
+    const runtime = new CodexRuntime({ ...runtimeOptions, cwd });
+    try {
+      const initialized = runtime.initialize(10_000);
+      const [skills, threads, sessions] = await Promise.allSettled([
+        initialized.then(() => listSkills(runtime, cwd)),
+        initialized.then(() => runtime.request("thread/list", {
+          cwd, limit: 50, sortKey: "updated_at", archived: false,
+        }, 10_000)),
+        bridge.sessions(),
+      ]);
+      return {
+        workspaceId,
+        skills: skills.value?.map(({ path, name, description }) => ({ path, name, description })) || [],
+        threads: (threads.value?.data || []).map(({ id, name, preview }) => ({ id, name, preview })),
+        sessions: sessions.value || [],
+        skillsError: skills.status === "rejected" ? "无法读取 Codex Skills" : undefined,
+        threadsError: threads.status === "rejected" ? "无法读取 Deck 会话" : undefined,
+        sessionsError: sessions.status === "rejected" ? sessions.reason.message : undefined,
+        bridgeRunning: bridge.status().running,
+      };
+    } finally {
+      runtime.stop();
+    }
+  }
   const runtimes = new Set();
   const failedLogins = new Map();
   let stopping = false;
@@ -332,6 +368,13 @@ export async function createApp(options = {}) {
         }
         if (path === "/api/jobs" && method === "GET")
           return json(res, scheduler.jobs());
+        if (path === "/api/jobs/options" && method === "GET")
+          return json(res, await jobOptions(url.searchParams.get("workspaceId")));
+        if (path === "/api/jobs/messages" && method === "GET") {
+          const workspaceId = z.string().uuid().parse(url.searchParams.get("workspaceId"));
+          const threadId = z.string().min(1).max(1024).parse(url.searchParams.get("threadId"));
+          return json(res, scheduler.messages(workspaceId, threadId));
+        }
         if (path === "/api/runs" && method === "GET")
           return json(res, store.read().runs);
         const jobMatch = path.match(
@@ -350,32 +393,48 @@ export async function createApp(options = {}) {
           const payload = await body(req);
           const input = jobInput.parse({
             ...payload,
+            scheduleType: payload.scheduleType ?? "cron",
             timezone: payload.timezone ?? general.settings.defaultTimezone,
           });
-          validateCron(input);
+          if (input.scheduleType === "cron") validateCron(input);
           const id = jobMatch?.[1] || randomUUID();
-          if (scheduler.active.has(id))
-            throw new HttpError(409, "执行中的任务暂不能修改");
-          const job = { ...input, id };
-          await store.mutate((data) => {
-            if (!data.workspaces.some((w) => w.id === job.workspaceId))
+          const job = await store.mutate((data) => {
+            if (scheduler.active.has(id))
+              throw new HttpError(409, "执行中的任务暂不能修改");
+            if (!data.workspaces.some((w) => w.id === input.workspaceId))
               throw new HttpError(400, "工作区不存在");
             const index = data.jobs.findIndex((j) => j.id === id);
             if (method === "PUT" && index < 0)
               throw new HttpError(404, "任务不存在");
-            if (index >= 0) data.jobs[index] = job;
-            else data.jobs.push(job);
+            const previous = data.jobs[index];
+            const updated = { ...input, id };
+            if (input.scheduleType === "once") {
+              const timestamp = Date.parse(input.runAt);
+              if (!Number.isFinite(timestamp))
+                throw new HttpError(400, "一次性任务的执行时间无效");
+              updated.runAt = new Date(timestamp).toISOString();
+              const unchanged = previous?.runAt === updated.runAt;
+              const triggeredAt = unchanged && previous.triggeredAt;
+              if (input.enabled && triggeredAt)
+                throw new HttpError(400, "该计划已触发，请设置新的执行时间");
+              if ((!unchanged || input.enabled) && timestamp <= Date.now())
+                throw new HttpError(400, "一次性任务的执行时间必须晚于当前时间");
+              if (triggeredAt) updated.triggeredAt = triggeredAt;
+            }
+            if (index >= 0) data.jobs[index] = updated;
+            else data.jobs.push(updated);
+            return updated;
           });
-          scheduler.reload();
+          scheduler.schedule(id);
           return json(res, job, method === "POST" ? 201 : 200);
         }
         if (jobMatch && !jobMatch[2] && method === "DELETE") {
-          if (scheduler.active.has(jobMatch[1]))
-            throw new HttpError(409, "执行中的任务暂不能删除");
           await store.mutate((d) => {
+            if (scheduler.active.has(jobMatch[1]))
+              throw new HttpError(409, "执行中的任务暂不能删除");
             d.jobs = d.jobs.filter((j) => j.id !== jobMatch[1]);
           });
-          scheduler.reload();
+          scheduler.schedule(jobMatch[1]);
           return json(res, { ok: true });
         }
         throw new HttpError(404, "API 不存在");
@@ -460,6 +519,7 @@ export async function createApp(options = {}) {
         });
         ws.on("error", () => runtime.stop());
         ws.on("close", () => {
+          chatClients.delete(ws);
           runtimes.delete(runtime);
           runtime.stop();
         });
@@ -491,7 +551,9 @@ export async function createApp(options = {}) {
         });
         try {
           const info = await runtime.initialize();
+          if (ws.readyState !== WebSocket.OPEN) return;
           ready = true;
+          chatClients.set(ws, { workspaceId: workspace.id, send });
           send({ method: "deck/ready", params: { ...info, cwd } });
         } catch (e) {
           send({ method: "deck/error", params: { message: e.message } });

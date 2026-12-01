@@ -62,16 +62,32 @@ export const workspaceInput = z.object({
   path: z.string().min(1).max(4096),
   create: z.boolean().default(false),
 });
-export const jobInput = z.object({
+const targetId = z.string().trim().min(1).max(1024);
+const jobDestination = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("thread"), threadId: targetId }),
+  z.object({ type: z.literal("im"), project: targetId, sessionKey: targetId }),
+]);
+const jobFields = z.object({
   name: z.string().trim().min(1).max(80),
   workspaceId: z.string().uuid(),
-  cron: z.string().min(1).max(100),
-  timezone: z.string().default("Asia/Shanghai"),
   prompt: z.string().trim().min(1).max(100_000),
   enabled: z.boolean().default(true),
   timeoutMinutes: z.number().int().min(1).max(120).default(15),
   env: taskEnv.default({}),
+  skills: z.array(targetId).max(32).transform((paths) => [...new Set(paths)]).default([]),
+  destination: jobDestination.nullable().default(null),
 });
+export const jobInput = z.discriminatedUnion("scheduleType", [
+  jobFields.extend({
+    scheduleType: z.literal("cron"),
+    cron: z.string().min(1).max(100),
+    timezone: z.string().default("Asia/Shanghai"),
+  }),
+  jobFields.extend({
+    scheduleType: z.literal("once"),
+    runAt: z.iso.datetime({ offset: true }),
+  }),
+]);
 
 export async function workspacePath(root, input, create = false) {
   const base = await realpath(root);
